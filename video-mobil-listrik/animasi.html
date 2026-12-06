@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Mobil Listrik vs Mobil Bensin — animasi reels</title>
+<style>
+  html, body { margin: 0; background: #000; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// ------------------------------------------------------------------
+//  2D animated reel (1080x1920, 60 s). render(t) draws frame at time t.
+//  TIMELINE is injected before use: { duration, scenes:[{start,end,speechStart,speechEnd,words}] }
+// ------------------------------------------------------------------
+const W = 1080, H = 1920;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const FONT = '"Inter Display", "Inter", sans-serif';
+
+const C = {
+  bg1: '#0B1437', bg2: '#16235C', bg3: '#2A1F5C',
+  ev: '#22D3A6', evDark: '#109B79', gas: '#FF6B4A', gasDark: '#C94428',
+  yellow: '#FFD23F', white: '#FFFFFF', ink: '#0B1437', glass: '#BFE9FF',
+  grey: '#8A94B8', tire: '#1B2033', smoke: '#9AA0AE',
+};
+
+// ---------- helpers ----------
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const eOut = t => 1 - Math.pow(1 - t, 3);
+const eInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const eBack = t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const eElastic = t => t === 0 ? 0 : t === 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI) / 3) + 1;
+function rand(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function text(str, x, y, size, color, weight = 900, align = 'center', base = 'middle') {
+  ctx.font = `${weight} ${size}px ${FONT}`; ctx.fillStyle = color;
+  ctx.textAlign = align; ctx.textBaseline = base; ctx.fillText(str, x, y);
+}
+function textW(str, size, weight = 900) { ctx.font = `${weight} ${size}px ${FONT}`; return ctx.measureText(str).width; }
+function pop(t, a, d = 0.45) { return eBack(prog(t, a, a + d)); }      // 0→1 with overshoot
+function withT(x, y, s, rot, alpha, fn) {
+  if (alpha <= 0.001 || s <= 0.001) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0); ctx.scale(s, s);
+  ctx.globalAlpha *= alpha; fn(); ctx.restore();
+}
+function pill(label, x, y, size, bg, fg) {
+  const w = textW(label, size, 800) + size * 1.3, h = size * 1.75;
+  ctx.fillStyle = bg; rr(x - w / 2, y - h / 2, w, h, h / 2); ctx.fill();
+  text(label, x, y + size * 0.04, size, fg, 800);
+}
+
+// ---------- icons ----------
+function bolt(x, y, s, color) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(8, -50); ctx.lineTo(-26, 6); ctx.lineTo(-2, 6); ctx.lineTo(-10, 50);
+  ctx.lineTo(26, -8); ctx.lineTo(2, -8); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function gear(x, y, r, teeth, ang, color, hole = '#0B1437') {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.fillStyle = color; ctx.beginPath();
+  const n = teeth * 2;
+  for (let i = 0; i < n; i++) {
+    const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2, rad = i % 2 ? r * 0.8 : r;
+    ctx.lineTo(Math.cos(a0 + 0.04) * rad, Math.sin(a0 + 0.04) * rad);
+    ctx.lineTo(Math.cos(a1 - 0.04) * rad, Math.sin(a1 - 0.04) * rad);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = hole; ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, 7); ctx.fill(); ctx.restore();
+}
+function plugIcon(x, y, s, color) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = color; ctx.strokeStyle = color;
+  rr(-30, -20, 60, 45, 12); ctx.fill();
+  ctx.fillRect(-18, -45, 10, 28); ctx.fillRect(8, -45, 10, 28);
+  ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 25); ctx.quadraticCurveTo(0, 55, 30, 55); ctx.stroke();
+  ctx.restore();
+}
+function pumpIcon(x, y, s, color) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = color; ctx.strokeStyle = color;
+  rr(-30, -45, 45, 95, 8); ctx.fill();
+  ctx.fillStyle = '#0B1437'; rr(-22, -36, 29, 24, 4); ctx.fill();
+  ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(15, -25); ctx.lineTo(32, -10); ctx.lineTo(32, 30); ctx.quadraticCurveTo(32, 40, 24, 36); ctx.stroke();
+  ctx.restore();
+}
+function check(x, y, s, color, p = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.strokeStyle = color; ctx.lineWidth = 14;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+  const pts = [[-22, 0], [-6, 16], [24, -18]];
+  const L1 = Math.hypot(16, 16), L2 = Math.hypot(30, 34), tot = (L1 + L2) * p;
+  ctx.moveTo(...pts[0]);
+  if (tot <= L1) ctx.lineTo(lerp(-22, -6, tot / L1), lerp(0, 16, tot / L1));
+  else { ctx.lineTo(...pts[1]); const q = (tot - L1) / L2; ctx.lineTo(lerp(-6, 24, q), lerp(16, -18, q)); }
+  ctx.stroke(); ctx.restore();
+}
+function cross(x, y, s, color) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.strokeStyle = color; ctx.lineWidth = 14; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-18, -18); ctx.lineTo(18, 18); ctx.moveTo(18, -18); ctx.lineTo(-18, 18); ctx.stroke(); ctx.restore();
+}
+function leaf(x, y, s, rot, color) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s); ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(0, -30); ctx.quadraticCurveTo(26, -6, 0, 30); ctx.quadraticCurveTo(-26, -6, 0, -30); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(0, 26); ctx.stroke();
+  ctx.restore();
+}
+function cloud(x, y, r, color, alpha) {
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color; ctx.beginPath();
+  ctx.arc(x, y, r, 0, 7); ctx.arc(x + r * 0.8, y + r * 0.15, r * 0.75, 0, 7);
+  ctx.arc(x - r * 0.8, y + r * 0.2, r * 0.7, 0, 7); ctx.arc(x + r * 0.2, y - r * 0.55, r * 0.7, 0, 7);
+  ctx.fill(); ctx.restore();
+}
+
+// ---------- the car ----------
+// origin = ground point under the middle of the car, facing right.
+function car(x, y, s, opt) {
+  const o = Object.assign({ color: C.ev, dark: C.evDark, ev: true, wheel: 0, flip: false, bounce: 0, shake: 0 }, opt);
+  ctx.save(); ctx.translate(x, y); ctx.scale(o.flip ? -s : s, s);
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 4, 235, 16, 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(o.shake * Math.sin(o.wheel * 3.1), -o.bounce + o.shake * Math.sin(o.wheel * 5.3));
+  // cabin
+  ctx.fillStyle = o.color; ctx.beginPath();
+  ctx.moveTo(-150, -140); ctx.lineTo(-98, -228); ctx.quadraticCurveTo(-92, -236, -80, -236);
+  ctx.lineTo(70, -236); ctx.quadraticCurveTo(84, -236, 92, -226); ctx.lineTo(160, -140); ctx.closePath(); ctx.fill();
+  // windows
+  ctx.fillStyle = C.glass;
+  ctx.beginPath(); ctx.moveTo(-128, -146); ctx.lineTo(-88, -218); ctx.lineTo(-14, -218); ctx.lineTo(-14, -146); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(2, -146); ctx.lineTo(2, -218); ctx.lineTo(76, -218); ctx.lineTo(132, -146); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  ctx.beginPath(); ctx.moveTo(20, -150); ctx.lineTo(45, -214); ctx.lineTo(60, -214); ctx.lineTo(35, -150); ctx.closePath(); ctx.fill();
+  // body
+  ctx.fillStyle = o.color; rr(-225, -152, 450, 112, 42); ctx.fill();
+  ctx.fillStyle = o.dark; rr(-225, -78, 450, 38, 19); ctx.fill();
+  // wheel arches
+  ctx.fillStyle = o.dark;
+  for (const wx of [-130, 132]) { ctx.beginPath(); ctx.arc(wx, -44, 64, Math.PI, 0); ctx.fill(); }
+  // door line + handle
+  ctx.strokeStyle = o.dark; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-6, -148); ctx.lineTo(-6, -70); ctx.stroke();
+  ctx.fillStyle = o.dark; rr(14, -128, 30, 8, 4); ctx.fill(); rr(-60, -128, 30, 8, 4); ctx.fill();
+  // lights
+  ctx.fillStyle = C.yellow; rr(196, -134, 28, 20, 8); ctx.fill();
+  ctx.fillStyle = '#FF3B5C'; rr(-226, -136, 18, 22, 6); ctx.fill();
+  if (o.ev) {
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-80, -100, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(-100, -104, 22, 0, 7); ctx.fill();
+    bolt(-100, -104, 0.34, C.evDark);
+  } else {
+    ctx.fillStyle = '#6E7385'; rr(-250, -62, 34, 14, 6); ctx.fill();         // exhaust
+    ctx.fillStyle = o.dark; ctx.beginPath(); ctx.arc(-170, -112, 11, 0, 7); ctx.fill(); // fuel cap
+  }
+  ctx.restore();
+  // wheels
+  for (const wx of [-130, 132]) {
+    ctx.save(); ctx.translate(wx, -48);
+    ctx.fillStyle = C.tire; ctx.beginPath(); ctx.arc(0, 0, 50, 0, 7); ctx.fill();
+    ctx.fillStyle = '#D5DCEB'; ctx.beginPath(); ctx.arc(0, 0, 27, 0, 7); ctx.fill();
+    ctx.rotate(o.wheel); ctx.strokeStyle = '#8A93AD'; ctx.lineWidth = 6;
+    for (let i = 0; i < 5; i++) { ctx.rotate(Math.PI * 2 / 5); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -24); ctx.stroke(); }
+    ctx.fillStyle = '#5B627A'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function road(y, h, offset, alpha = 1) {
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.fillStyle = '#232B4D'; ctx.fillRect(0, y, W, h);
+  ctx.fillStyle = '#2E3864'; ctx.fillRect(0, y, W, 8);
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  const step = 160, off = ((offset % step) + step) % step;
+  for (let x = -step + off; x < W + step; x += step) rr(x, y + h / 2 - 5, 80, 10, 5), ctx.fill();
+  ctx.restore();
+}
+
+// ---------- background ----------
+function background(t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, C.bg1); g.addColorStop(0.55, C.bg2); g.addColorStop(1, C.bg3);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // soft drifting blobs
+  const blobs = [[200, 500, 380, C.ev, .10], [900, 900, 420, '#6C5CE7', .14], [300, 1350, 360, C.gas, .07], [850, 300, 300, '#3FA9F5', .10]];
+  blobs.forEach(([bx, by, r, col, a], i) => {
+    const x = bx + Math.sin(t * 0.35 + i * 2) * 60, y = by + Math.cos(t * 0.3 + i) * 50;
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, hexA(col, a)); rg.addColorStop(1, hexA(col, 0));
+    ctx.fillStyle = rg; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  });
+  // dots
+  ctx.fillStyle = 'rgba(255,255,255,.05)';
+  for (let yy = 40; yy < H; yy += 60) for (let xx = 30 + (yy / 60 % 2) * 30; xx < W; xx += 60) { ctx.beginPath(); ctx.arc(xx, yy, 2.2, 0, 7); ctx.fill(); }
+  // skyline (bottom, decorative — sits under the Reels UI)
+  const base = 1660;
+  for (let layer = 0; layer < 2; layer++) {
+    ctx.fillStyle = layer ? '#1A2352' : '#202A5E';
+    const sp = layer ? 25 : 12, off = (t * sp) % 1200;
+    for (let i = 0; i < 24; i++) {
+      const bw = 70 + rand(i + layer * 50) * 70, bh = 90 + rand(i * 3 + layer * 9) * (layer ? 150 : 230);
+      let x = i * 100 - off; if (x < -150) x += 2400;
+      ctx.fillRect(x, base - bh, bw, bh + 4);
+      ctx.fillStyle = 'rgba(255,210,63,.18)';
+      for (let wy = base - bh + 18; wy < base - 20; wy += 34) for (let wx = x + 12; wx < x + bw - 16; wx += 24)
+        if (rand(wx * 0.7 + wy) > 0.55) ctx.fillRect(wx, wy, 9, 14);
+      ctx.fillStyle = layer ? '#1A2352' : '#202A5E';
+    }
+  }
+  road(base, H - base, -t * 260);
+}
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+
+// ---------- header / progress / captions ----------
+const TITLES = [null,
+  ['LEBIH HEMAT', C.yellow], ['NOL EMISI', C.ev], ['PERAWATAN MURAH', '#5CC8FF'],
+  ['AKSELERASI INSTAN', C.gas], ['SENYAP & NYAMAN', '#B49CFF'], ['BANYAK INSENTIF', C.yellow], null];
+
+function progressBar(t) {
+  const n = TIMELINE.scenes.length, gap = 10, x0 = 60, w = (W - 120 - gap * (n - 1)) / n;
+  TIMELINE.scenes.forEach((s, i) => {
+    const x = x0 + i * (w + gap);
+    ctx.fillStyle = 'rgba(255,255,255,.22)'; rr(x, 190, w, 8, 4); ctx.fill();
+    const p = prog(t, s.start, s.end);
+    if (p > 0) { ctx.fillStyle = '#fff'; rr(x, 190, Math.max(8, w * p), 8, 4); ctx.fill(); }
+  });
+}
+
+function header(i, lt) {
+  const tt = TITLES[i]; if (!tt) return;
+  const [title, col] = tt;
+  const p = pop(lt, 0.05, 0.5);
+  withT(540, 300, p, 0, clamp(p * 2), () => {
+    // number badge
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, -10, 46, 0, 7); ctx.fill();
+    text(String(i), 0, -6, 54, C.ink, 900);
+  });
+  const p2 = eOut(prog(lt, 0.2, 0.7));
+  ctx.save(); ctx.globalAlpha *= p2;
+  let size = 92; while (textW(title, size) > 960) size -= 4;
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowOffsetY = 6;
+  text(title, 540, 420 + (1 - p2) * 40, size, '#fff', 900);
+  ctx.restore();
+  // underline
+  const uw = eOut(prog(lt, 0.45, 0.9)) * 220;
+  ctx.fillStyle = col; rr(540 - uw / 2, 478, uw, 10, 5); ctx.fill();
+}
+
+const HIGHLIGHT = new Set(['hemat', 'dua', 'ratus', 'empat', 'kali', 'nol', 'emisi', 'bersih', 'murah', 'oli', 'busi',
+  'instan', 'torsi', 'penuh', 'senyap', 'nyaman', 'tenang', 'insentif', 'ganjil-genap', 'ringan', 'listrik', 'bensin', 'follow']);
+function chunks(words) {
+  const out = []; let cur = [];
+  words.forEach((w, k) => {
+    cur.push(w);
+    const len = cur.map(x => x[0]).join(' ').length;
+    const endPunct = /[.,!?]$/.test(w[0]);
+    if (len > 17 || (endPunct && len > 6) || k === words.length - 1) { out.push(cur); cur = []; }
+  });
+  if (cur.length) out.push(cur);
+  return out;
+}
+function captions(scene, t) {
+  const cs = chunks(scene.words);
+  let ch = null, idx = -1;
+  for (let k = 0; k < cs.length; k++) {
+    const s = cs[k][0][1] - 0.05, e = k < cs.length - 1 ? cs[k + 1][0][1] - 0.05 : cs[k][cs[k].length - 1][2] + 0.35;
+    if (t >= s && t < e) { ch = cs[k]; idx = k; break; }
+  }
+  if (!ch) return;
+  const p = pop(t, ch[0][1] - 0.05, 0.22);
+  const size = 66, words = ch.map(w => w[0].toUpperCase());
+  const space = textW(' ', size, 900);
+  const widths = words.map(w => textW(w, size, 900));
+  const total = widths.reduce((a, b) => a + b, 0) + space * (words.length - 1);
+  withT(540, 1395, 0.85 + 0.15 * p, 0, clamp(p * 3), () => {
+    ctx.fillStyle = 'rgba(8,12,35,.72)'; rr(-total / 2 - 36, -62, total + 72, 124, 34); ctx.fill();
+    let x = -total / 2;
+    ch.forEach((w, k) => {
+      const active = t >= w[1] - 0.03;
+      const key = HIGHLIGHT.has(w[0].toLowerCase().replace(/[.,!?]/g, ''));
+      const col = active ? (key ? C.yellow : '#FFFFFF') : 'rgba(255,255,255,.45)';
+      ctx.save(); ctx.lineWidth = 10; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineJoin = 'round';
+      ctx.font = `900 ${size}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.strokeText(words[k], x, 4); ctx.fillStyle = col; ctx.fillText(words[k], x, 4); ctx.restore();
+      x += widths[k] + space;
+    });
+  });
+}
+
+// ---------- scenes ----------
+// Illustration zone: y ≈ 520 … 1300
+function scene0(lt, dur, t) {
+  // title
+  const a = pop(lt, 0.0, 0.5), b = pop(lt, 0.35, 0.5), c = pop(lt, 0.7, 0.5), d = eOut(prog(lt, 1.3, 1.8));
+  withT(540, 400, a, -0.04, 1, () => { pill('⚡ MOBIL LISTRIK', 0, 0, 64, C.ev, C.ink); });
+  withT(540, 520, b, 0, 1, () => { text('VS', 0, 0, 110, C.yellow, 900); });
+  withT(540, 640, c, 0.04, 1, () => { pill('⛽ MOBIL BENSIN', 0, 0, 64, C.gas, '#fff'); });
+  ctx.save(); ctx.globalAlpha *= d; text('Mana yang lebih unggul?', 540, 770 + (1 - d) * 30, 54, '#fff', 700); ctx.restore();
+  // cars race in
+  const roadY = 1220;
+  road(roadY, 90, -lt * 300, eOut(prog(lt, 0, 0.4)));
+  const pe = eOut(prog(lt, 0.2, 1.3)), pg = eOut(prog(lt, 0.35, 1.45));
+  const xe = lerp(-350, 290, pe), xg = lerp(1430, 790, pg);
+  car(xe, roadY, 0.95, { color: C.ev, dark: C.evDark, ev: true, wheel: xe / 50, bounce: Math.abs(Math.sin(lt * 9)) * 3 * (1 - pe) });
+  car(xg, roadY, 0.95, { color: C.gas, dark: C.gasDark, ev: false, wheel: -xg / 50, flip: true, shake: 2 });
+  // lightning burst in middle
+  const vb = pop(lt, 1.35, 0.4);
+  withT(540, 1060, vb * (1 + 0.05 * Math.sin(lt * 12)), 0, 1, () => {
+    ctx.fillStyle = C.yellow; ctx.beginPath();
+    for (let i = 0; i < 16; i++) { const r = i % 2 ? 50 : 95, an = i / 16 * Math.PI * 2 + lt; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); }
+    ctx.fill(); bolt(0, 0, 0.9, C.ink);
+  });
+}
+
+function scene1(lt) { // HEMAT — bar chart
+  const baseY = 1180, bw = 230, maxH = 560;
+  const bars = [
+    { x: 300, val: 200, col: C.ev, label: 'LISTRIK', icon: 'plug' },
+    { x: 780, val: 850, col: C.gas, label: 'BENSIN', icon: 'pump' },
+  ];
+  // baseline
+  ctx.fillStyle = 'rgba(255,255,255,.25)'; rr(120, baseY, 840, 6, 3); ctx.fill();
+  bars.forEach((b, i) => {
+    const p = eOut(prog(lt, 0.6 + i * 0.35, 1.9 + i * 0.35));
+    const h = Math.max(10, b.val / 850 * maxH * p);
+    const g = ctx.createLinearGradient(0, baseY - h, 0, baseY);
+    g.addColorStop(0, b.col); g.addColorStop(1, i ? C.gasDark : C.evDark);
+    ctx.fillStyle = g; rr(b.x - bw / 2, baseY - h, bw, h, 26); ctx.fill();
+    // value counter
+    const v = Math.round(b.val * p / 10) * 10;
+    if (p > 0.02) {
+      text('Rp ' + v, b.x, baseY - h - 70, 64, '#fff', 900);
+      text('per km', b.x, baseY - h - 22, 32, 'rgba(255,255,255,.75)', 700);
+    }
+    const ip = pop(lt, 0.3 + i * 0.2, 0.4);
+    withT(b.x, baseY + 70, ip, 0, 1, () => {
+      ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.beginPath(); ctx.arc(-95, 0, 40, 0, 7); ctx.fill();
+      if (b.icon === 'plug') plugIcon(-95, -2, 0.5, b.col); else pumpIcon(-98, 0, 0.55, b.col);
+      text(b.label, 20, 2, 42, b.col, 900);
+    });
+  });
+  // sticker
+  const sp = pop(lt, 3.2, 0.5);
+  withT(300, 740, sp * (1 + 0.04 * Math.sin(lt * 6)), -0.12, 1, () => {
+    ctx.fillStyle = C.yellow; ctx.beginPath();
+    for (let i = 0; i < 24; i++) { const r = i % 2 ? 118 : 135, an = i / 24 * Math.PI * 2; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); }
+    ctx.fill();
+    text('±4x', 0, -22, 78, C.ink, 900); text('LEBIH HEMAT', 0, 42, 30, C.ink, 900);
+  });
+  ctx.save(); ctx.globalAlpha *= eOut(prog(lt, 2.5, 3.2));
+  text('*estimasi: listrik ±Rp1.450/kWh (7 km/kWh) · Pertalite Rp10.000/L (12 km/L)', 540, 1308, 25, 'rgba(255,255,255,.6)', 600);
+  ctx.restore();
+}
+
+function scene2(lt) { // NOL EMISI — gas car smokes, EV clean
+  const yG = 860, yE = 1220;
+  const inG = eOut(prog(lt, 0.2, 1.0)), inE = eOut(prog(lt, 0.5, 1.3));
+  // gas row
+  const xg = lerp(1400, 640, inG);
+  // smoke behind (left of) gas car
+  for (let i = 0; i < 22; i++) {
+    const ph = ((lt * 0.55 + i / 22) % 1);
+    if (lt < 0.8 + i * 0.03) continue;
+    const ex = xg - 0.8 * 250, ey = yG - 0.8 * 55;
+    const x = ex - ph * 520 + Math.sin(i * 2 + lt * 2) * 20, y = ey - ph * 230 - rand(i) * 40;
+    cloud(x, y, 22 + ph * 52, i % 3 ? '#7D8496' : '#5D6375', (1 - ph) * 0.75);
+    if (i % 7 === 0 && ph > 0.25 && ph < 0.8) text('CO₂', x, y + 4, 26 + ph * 14, 'rgba(255,255,255,' + (0.85 * (1 - ph)) + ')', 900);
+  }
+  car(xg, yG, 0.8, { color: C.gas, dark: C.gasDark, ev: false, wheel: lt * 8, shake: 2 });
+  withT(250, 600, pop(lt, 1.2, 0.4), -0.05, 1, () => {
+    pill('BENSIN: ASAP & CO₂', 0, 0, 38, C.gas, '#fff');
+  });
+  // EV row
+  const xe = lerp(-400, 440, inE);
+  ctx.save(); ctx.globalAlpha *= 0.9;
+  ctx.fillStyle = 'rgba(34,211,166,.12)'; ctx.beginPath(); ctx.ellipse(xe, yE - 110, 300, 160, 0, 0, 7); ctx.fill(); ctx.restore();
+  for (let i = 0; i < 9; i++) {
+    const ph = (lt * 0.35 + i / 9) % 1;
+    if (lt < 1.4) continue;
+    const ang = i / 9 * Math.PI * 2 + lt * 0.8;
+    const x = xe + Math.cos(ang) * (260 + 20 * Math.sin(lt * 2 + i)), y = yE - 110 + Math.sin(ang) * 140;
+    leaf(x, y, 0.8 + 0.3 * rand(i), ang + lt, i % 2 ? C.ev : '#7BE495');
+  }
+  car(xe, yE, 0.8, { color: C.ev, dark: C.evDark, ev: true, wheel: lt * 8 });
+  withT(820, 1000, pop(lt, 1.7, 0.4), 0.05, 1, () => {
+    ctx.fillStyle = C.ev; ctx.beginPath(); ctx.arc(-150, 0, 44, 0, 7); ctx.fill();
+    check(-150, 2, 1, C.ink, prog(lt, 1.9, 2.3));
+    text('0 EMISI', 10, -16, 50, '#fff', 900); text('dari knalpot', 10, 28, 30, 'rgba(255,255,255,.75)', 700);
+  });
+}
+
+function scene3(lt) { // PERAWATAN — gears vs simple motor + checklist
+  const ps = eOut(prog(lt, 0.2, 0.8));
+  // left: many gears (bensin)
+  ctx.save(); ctx.globalAlpha *= ps;
+  ctx.fillStyle = 'rgba(255,107,74,.12)'; rr(70, 530, 440, 330, 40); ctx.fill();
+  ctx.fillStyle = 'rgba(34,211,166,.12)'; rr(570, 530, 440, 330, 40); ctx.fill();
+  const gl = [[200, 670, 70, 12, 1], [305, 610, 45, 8, -1.55], [320, 735, 55, 10, -1.2], [160, 790, 38, 7, -1.8], [420, 680, 40, 8, 1.4], [420, 790, 32, 6, -1.7]];
+  gl.forEach(([x, y, r, n, sp], i) => gear(x, y, r, n, lt * sp * 1.6, i % 2 ? '#FF8A6E' : C.gas, '#2a1f45'));
+  text('BENSIN', 290, 820, 40, '#fff', 900);
+  // right: one motor
+  ctx.fillStyle = C.ev; ctx.beginPath(); ctx.arc(790, 670, 95, 0, 7); ctx.fill();
+  ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(790, 670, 70, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(790, 670); ctx.rotate(lt * 4);
+  ctx.strokeStyle = C.ev; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(0, 0, 50, 0, 4.5); ctx.stroke(); ctx.restore();
+  bolt(790, 670, 0.7, C.yellow);
+  text('LISTRIK', 790, 820, 40, '#fff', 900);
+  ctx.restore();
+  // checklist
+  const items = ['Ganti oli', 'Ganti busi', 'Filter bensin'];
+  const starts = [1.0, 1.5, 2.1];
+  items.forEach((it, i) => {
+    const y = 960 + i * 115, p = eOut(prog(lt, starts[i], starts[i] + 0.4));
+    if (p <= 0) return;
+    ctx.save(); ctx.globalAlpha *= p; ctx.translate((1 - p) * -80, 0);
+    ctx.fillStyle = 'rgba(255,255,255,.1)'; rr(110, y - 46, 860, 92, 28); ctx.fill();
+    text(it, 170, y + 2, 46, '#fff', 800, 'left');
+    const sw = eOut(prog(lt, starts[i] + 0.35, starts[i] + 0.65));
+    const tw = textW(it, 46, 800);
+    ctx.strokeStyle = C.gas; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(160, y + 2); ctx.lineTo(160 + (tw + 20) * sw, y + 2); ctx.stroke();
+    const bp = pop(lt, starts[i] + 0.55, 0.4);
+    withT(800, y, bp, 0, 1, () => { pill('TIDAK PERLU', 0, 0, 34, C.ev, C.ink); });
+    ctx.restore();
+  });
+}
+
+function scene4(lt) { // AKSELERASI — speedometer + race
+  const cx = 540, cy = 820, R = 250;
+  const p = eOut(prog(lt, 0.1, 0.6));
+  ctx.save(); ctx.globalAlpha *= p;
+  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 34; ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1); ctx.stroke();
+  // value: EV gets to ~85% fast
+  const v = lt < 0.9 ? 0 : 0.9 * (1 - Math.exp(-(lt - 0.9) * 2.6)) + 0.015 * Math.sin(lt * 20) * prog(lt, 1.5, 2);
+  const g = ctx.createLinearGradient(cx - R, 0, cx + R, 0); g.addColorStop(0, C.ev); g.addColorStop(0.6, C.yellow); g.addColorStop(1, C.gas);
+  ctx.strokeStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, a0, lerp(a0, a1, clamp(v)) + 0.001); ctx.stroke();
+  for (let i = 0; i <= 10; i++) {
+    const an = lerp(a0, a1, i / 10);
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = i % 5 ? 4 : 8;
+    ctx.beginPath(); ctx.moveTo(cx + Math.cos(an) * (R - 50), cy + Math.sin(an) * (R - 50)); ctx.lineTo(cx + Math.cos(an) * (R - 75), cy + Math.sin(an) * (R - 75)); ctx.stroke();
+  }
+  const an = lerp(a0, a1, clamp(v));
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 12;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(an) * (R - 60), cy + Math.sin(an) * (R - 60)); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 22, 0, 7); ctx.fill();
+  text(String(Math.round(v * 200)), cx, cy + 115, 96, '#fff', 900);
+  text('km/jam', cx, cy + 180, 34, 'rgba(255,255,255,.7)', 700);
+  ctx.restore();
+  withT(540, 545, pop(lt, 1.6, 0.4), 0, 1, () => pill('⚡ TORSI PENUH SEJAK AWAL', 0, 0, 38, C.yellow, C.ink));
+  // race: EV shoots ahead, gas lags
+  const roadY = 1250;
+  road(roadY - 4, 60, -lt * 500, p);
+  const pe = prog(lt, 0.9, 4.2), pg = prog(lt, 1.3, 6.5);
+  const xe = lerp(-250, 1500, eInOut(pe) * 0.9 + pe * 0.1), xg = lerp(-250, 1500, pg * pg);
+  // speed lines behind EV
+  for (let i = 0; i < 6; i++) {
+    const ly = roadY - 60 - i * 26, len = 80 + rand(i) * 120;
+    ctx.strokeStyle = 'rgba(34,211,166,' + (0.5 * prog(lt, 1, 1.4)) + ')'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    const sx = xe - 210 - ((lt * 900 + i * 70) % 160);
+    ctx.beginPath(); ctx.moveTo(sx, ly); ctx.lineTo(sx - len, ly); ctx.stroke();
+  }
+  car(xg, roadY, 0.55, { color: C.gas, dark: C.gasDark, ev: false, wheel: xg / 28, shake: 2 });
+  car(xe, roadY, 0.55, { color: C.ev, dark: C.evDark, ev: true, wheel: xe / 28 });
+}
+
+function wave(x0, x1, y, amp, freq, t, col, jag, lw) {
+  ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
+  for (let x = x0; x <= x1; x += jag ? 14 : 6) {
+    const k = (x - x0) / (x1 - x0), env = Math.sin(k * Math.PI);
+    let yy;
+    if (jag) yy = y + (rand(Math.floor(x / 14) + Math.floor(t * 18) * 17) - 0.5) * 2 * amp * env;
+    else yy = y + Math.sin(x * freq + t * 4) * amp * env;
+    x === x0 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy);
+  }
+  ctx.stroke();
+}
+function meter(x, y, level, col, t) {
+  for (let i = 0; i < 8; i++) {
+    const on = i < level;
+    ctx.fillStyle = on ? (i > 5 ? C.gas : i > 3 ? C.yellow : col) : 'rgba(255,255,255,.12)';
+    rr(x + i * 26, y - i * 8 - 20, 18, 20 + i * 8, 5); ctx.fill();
+  }
+}
+function scene5(lt) { // SENYAP
+  const pG = eOut(prog(lt, 0.2, 0.8)), pE = eOut(prog(lt, 0.6, 1.2));
+  // gas row
+  ctx.save(); ctx.globalAlpha *= pG;
+  ctx.fillStyle = 'rgba(255,107,74,.1)'; rr(60, 545, 960, 330, 40); ctx.fill();
+  car(250, 830, 0.62, { color: C.gas, dark: C.gasDark, ev: false, wheel: lt * 6, shake: 5 });
+  wave(470, 980, 700, 85, 0, lt, C.gas, true, 7);
+  meter(690, 830, 7 + Math.round(Math.sin(lt * 13)), C.ev, lt);
+  text('BRRRM!', 560, 610, 44, C.gas, 900);
+  // vibration lines
+  for (let i = 0; i < 3; i++) {
+    ctx.strokeStyle = 'rgba(255,107,74,.6)'; ctx.lineWidth = 5;
+    const r = 30 + ((lt * 60 + i * 20) % 60);
+    ctx.beginPath(); ctx.arc(250, 720, 120 + r, Math.PI * 1.15, Math.PI * 1.45); ctx.stroke();
+  }
+  ctx.restore();
+  // EV row
+  ctx.save(); ctx.globalAlpha *= pE;
+  ctx.fillStyle = 'rgba(180,156,255,.12)'; rr(60, 920, 960, 330, 40); ctx.fill();
+  car(250, 1205, 0.62, { color: C.ev, dark: C.evDark, ev: true, wheel: lt * 6 });
+  wave(470, 980, 1075, 10, 0.03, lt, '#B49CFF', false, 7);
+  meter(690, 1205, 2, C.ev, lt);
+  text('Sssst…', 560, 985, 44, '#B49CFF', 900);
+  ctx.restore();
+  withT(800, 985, pop(lt, 1.8, 0.4), 0.04, 1, () => pill('HENING', 0, 0, 34, '#B49CFF', C.ink));
+}
+
+function scene6(lt) { // INSENTIF — ganjil genap sign + tax
+  // road sign
+  const sp = pop(lt, 0.15, 0.5);
+  withT(330, 820, sp, 0, 1, () => {
+    ctx.fillStyle = '#9AA3C2'; ctx.fillRect(-10, 0, 20, 300);
+    ctx.fillStyle = '#fff'; rr(-190, -260, 380, 300, 30); ctx.fill();
+    ctx.fillStyle = '#E63946'; rr(-176, -246, 352, 272, 22); ctx.fill();
+    ctx.fillStyle = '#fff'; rr(-160, -230, 320, 240, 16); ctx.fill();
+    text('GANJIL', 0, -175, 58, '#E63946', 900);
+    text('GENAP', 0, -110, 58, '#E63946', 900);
+    // plate
+    ctx.fillStyle = '#111'; rr(-130, -60, 260, 56, 10); ctx.fill();
+    text('B 2026 EV', 0, -30, 36, '#fff', 900);
+  });
+  // stamp BEBAS
+  const st = prog(lt, 1.0, 1.35);
+  if (st > 0) withT(330, 960, lerp(2.2, 1, eOut(st)), -0.2, st, () => {
+    ctx.strokeStyle = C.ev; ctx.lineWidth = 12; rr(-170, -62, 340, 124, 22); ctx.stroke();
+    ctx.fillStyle = 'rgba(11,20,55,.85)'; rr(-164, -56, 328, 112, 18); ctx.fill();
+    text('BEBAS!', 0, 4, 84, C.ev, 900);
+  });
+  // tax card
+  const tp = pop(lt, 0.6, 0.5);
+  withT(790, 830, tp, 0.03, 1, () => {
+    ctx.fillStyle = '#fff'; rr(-170, -230, 340, 420, 30); ctx.fill();
+    text('PAJAK', 0, -180, 52, C.ink, 900);
+    ctx.fillStyle = '#E3E8F5'; for (let i = 0; i < 3; i++) rr(-120, -130 + i * 34, 240 - i * 50, 16, 8), ctx.fill();
+    // bars falling
+    const d = eOut(prog(lt, 1.6, 2.6));
+    const hs = [150, lerp(150, 45, d)];
+    [['BENSIN', C.gas], ['LISTRIK', C.ev]].forEach(([l, col], i) => {
+      const x = -70 + i * 140, h = hs[i];
+      ctx.fillStyle = col; rr(x - 45, 150 - h, 90, h, 14); ctx.fill();
+      text(l, x, 170, 24, C.ink, 900);
+    });
+    // down arrow
+    const ap = pop(lt, 2.4, 0.4);
+    withT(120, -10, ap, 0, 1, () => {
+      ctx.fillStyle = C.ev; ctx.beginPath(); ctx.arc(0, 0, 46, 0, 7); ctx.fill();
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(0, 22); ctx.moveTo(-17, 6); ctx.lineTo(0, 23); ctx.lineTo(17, 6); ctx.stroke();
+    });
+  });
+  // sparkles
+  for (let i = 0; i < 8; i++) {
+    const ph = (lt * 0.6 + i / 8) % 1, x = 120 + rand(i) * 840, y = 600 + rand(i + 9) * 600;
+    if (lt < 1.2) continue;
+    withT(x, y, Math.sin(ph * Math.PI) * 0.9, ph * 3, Math.sin(ph * Math.PI), () => {
+      ctx.fillStyle = C.yellow; ctx.beginPath();
+      for (let k = 0; k < 8; k++) { const r = k % 2 ? 6 : 22, an = k / 8 * Math.PI * 2; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); }
+      ctx.fill();
+    });
+  }
+  ctx.save(); ctx.globalAlpha *= eOut(prog(lt, 2.6, 3.2));
+  text('*kebijakan dapat berubah, cek aturan terbaru di daerahmu', 540, 1300, 26, 'rgba(255,255,255,.6)', 600);
+  ctx.restore();
+}
+
+function scene7(lt, dur, t, scene) { // OUTRO — recap + CTA
+  const tp = pop(lt, 0.05, 0.5);
+  withT(540, 320, tp, 0, 1, () => {
+    text('6 KEUNGGULAN', 0, 0, 84, '#fff', 900);
+    pill('⚡ MOBIL LISTRIK', 0, 105, 50, C.ev, C.ink);
+  });
+  const items = [['Lebih hemat', C.yellow], ['Nol emisi', C.ev], ['Perawatan murah', '#5CC8FF'],
+    ['Akselerasi instan', C.gas], ['Senyap & nyaman', '#B49CFF'], ['Banyak insentif', C.yellow]];
+  items.forEach(([l, col], i) => {
+    const st = 0.5 + i * 0.28, p = eOut(prog(lt, st, st + 0.35));
+    if (p <= 0) return;
+    const col2 = i % 2, x = col2 ? 790 : 290, y = 590 + Math.floor(i / 2) * 120;
+    ctx.save(); ctx.globalAlpha *= p; ctx.translate(x, y + (1 - p) * 30);
+    ctx.fillStyle = 'rgba(255,255,255,.1)'; rr(-235, -48, 470, 96, 30); ctx.fill();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(-185, 0, 30, 0, 7); ctx.fill();
+    check(-185, 1, 0.8, C.ink, prog(lt, st + 0.15, st + 0.45));
+    let s = 40; while (textW(l, s, 800) > 330) s -= 2;
+    text(l, -138, 3, s, '#fff', 800, 'left');
+    ctx.restore();
+  });
+  // EV cruising
+  const roadY = 1260;
+  road(roadY - 4, 60, -lt * 300, eOut(prog(lt, 0.3, 0.8)));
+  const xe = lerp(-300, 540, eOut(prog(lt, 1.0, 2.6)));
+  car(xe, roadY, 0.7, { color: C.ev, dark: C.evDark, ev: true, wheel: lt * 7 });
+  // CTA after narration ends
+  const cp = pop(t, scene.speechEnd + 0.1, 0.5);
+  withT(540, 1395, cp * (1 + 0.04 * Math.sin(t * 7)), 0, 1, () => {
+    const w = 700, h = 130;
+    ctx.fillStyle = C.yellow; rr(-w / 2, -h / 2, w, h, h / 2); ctx.fill();
+    text('FOLLOW untuk info lainnya!', 0, 3, 46, C.ink, 900);
+    // hand-pointer pulse ring
+    ctx.strokeStyle = 'rgba(255,210,63,' + (1 - (t * 1.2 % 1)) + ')'; ctx.lineWidth = 6;
+    const g = (t * 1.2 % 1) * 30; rr(-w / 2 - g, -h / 2 - g, w + g * 2, h + g * 2, h / 2 + g); ctx.stroke();
+  });
+}
+
+const SCENES = [scene0, scene1, scene2, scene3, scene4, scene5, scene6, scene7];
+
+// ---------- main ----------
+function render(t) {
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  background(t);
+  const S = TIMELINE.scenes;
+  let i = S.findIndex(s => t >= s.start && t < s.end); if (i < 0) i = S.length - 1;
+  const s = S[i], lt = t - s.start, dur = s.end - s.start;
+  // transition: fade/slide out in last 0.3 s, in during first 0.3 s
+  const inP = eOut(prog(lt, 0, 0.3)), outP = i < S.length - 1 ? 1 - eInOut(prog(lt, dur - 0.3, dur)) : 1;
+  const a = Math.min(inP, outP);
+  ctx.save(); ctx.globalAlpha = a; ctx.translate((1 - outP) * -120, 0);
+  header(i, lt);
+  SCENES[i](lt, dur, t, s);
+  ctx.restore();
+  // flash on cut
+  const fl = 1 - prog(lt, 0, 0.25);
+  if (i > 0 && fl > 0) { ctx.fillStyle = `rgba(255,255,255,${0.18 * fl})`; ctx.fillRect(0, 0, W, H); }
+  progressBar(t);
+  // captions (hidden in outro once the CTA shows)
+  if (!(i === S.length - 1 && t > s.speechEnd + 0.1)) captions(s, t);
+  // brand tag
+  ctx.save(); ctx.globalAlpha = 0.85;
+  text('EV vs BENSIN', 540, 150, 26, 'rgba(255,255,255,.75)', 800);
+  ctx.restore();
+  // global fade in / out
+  const gf = Math.min(prog(t, 0, 0.25), 1 - prog(t, TIMELINE.duration - 0.35, TIMELINE.duration));
+  if (gf < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - gf})`; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+}
+window.render = render;
+
+// standalone preview: open with ?play and timeline.json next to it
+if (location.search.includes('play')) {
+  fetch('build/timeline.json').then(r => r.json()).then(tl => {
+    window.TIMELINE = tl; const t0 = performance.now();
+    (function loop() { render(((performance.now() - t0) / 1000) % tl.duration); requestAnimationFrame(loop); })();
+  });
+}
+</script>
+</body>
+</html>
