@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Biaya Bensin vs Listrik — animasi reels</title>
+<style>
+  html, body { margin: 0; background: #000; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// ------------------------------------------------------------------
+//  2D animated reel (1080x1920, 60 s). render(t) draws frame at time t.
+//  TIMELINE is injected before use: { duration, scenes:[{start,end,speechStart,speechEnd,words}] }
+// ------------------------------------------------------------------
+const W = 1080, H = 1920;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const FONT = '"Inter Display", "Inter", sans-serif';
+
+const C = {
+  bg1: '#0B1437', bg2: '#16235C', bg3: '#2A1F5C',
+  ev: '#22D3A6', evDark: '#109B79', gas: '#FF6B4A', gasDark: '#C94428',
+  yellow: '#FFD23F', white: '#FFFFFF', ink: '#0B1437', glass: '#BFE9FF',
+  grey: '#8A94B8', tire: '#1B2033', smoke: '#9AA0AE',
+};
+
+// ---------- helpers ----------
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const eOut = t => 1 - Math.pow(1 - t, 3);
+const eInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const eBack = t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const eElastic = t => t === 0 ? 0 : t === 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI) / 3) + 1;
+function rand(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function text(str, x, y, size, color, weight = 900, align = 'center', base = 'middle') {
+  ctx.font = `${weight} ${size}px ${FONT}`; ctx.fillStyle = color;
+  ctx.textAlign = align; ctx.textBaseline = base; ctx.fillText(str, x, y);
+}
+function textW(str, size, weight = 900) { ctx.font = `${weight} ${size}px ${FONT}`; return ctx.measureText(str).width; }
+function pop(t, a, d = 0.45) { return eBack(prog(t, a, a + d)); }      // 0→1 with overshoot
+function withT(x, y, s, rot, alpha, fn) {
+  if (alpha <= 0.001 || s <= 0.001) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0); ctx.scale(s, s);
+  ctx.globalAlpha *= alpha; fn(); ctx.restore();
+}
+function pill(label, x, y, size, bg, fg) {
+  const w = textW(label, size, 800) + size * 1.3, h = size * 1.75;
+  ctx.fillStyle = bg; rr(x - w / 2, y - h / 2, w, h, h / 2); ctx.fill();
+  text(label, x, y + size * 0.04, size, fg, 800);
+}
+
+// ---------- icons ----------
+function bolt(x, y, s, color) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(8, -50); ctx.lineTo(-26, 6); ctx.lineTo(-2, 6); ctx.lineTo(-10, 50);
+  ctx.lineTo(26, -8); ctx.lineTo(2, -8); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function gear(x, y, r, teeth, ang, color, hole = '#0B1437') {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.fillStyle = color; ctx.beginPath();
+  const n = teeth * 2;
+  for (let i = 0; i < n; i++) {
+    const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2, rad = i % 2 ? r * 0.8 : r;
+    ctx.lineTo(Math.cos(a0 + 0.04) * rad, Math.sin(a0 + 0.04) * rad);
+    ctx.lineTo(Math.cos(a1 - 0.04) * rad, Math.sin(a1 - 0.04) * rad);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = hole; ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, 7); ctx.fill(); ctx.restore();
+}
+function plugIcon(x, y, s, color) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = color; ctx.strokeStyle = color;
+  rr(-30, -20, 60, 45, 12); ctx.fill();
+  ctx.fillRect(-18, -45, 10, 28); ctx.fillRect(8, -45, 10, 28);
+  ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 25); ctx.quadraticCurveTo(0, 55, 30, 55); ctx.stroke();
+  ctx.restore();
+}
+function pumpIcon(x, y, s, color) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.fillStyle = color; ctx.strokeStyle = color;
+  rr(-30, -45, 45, 95, 8); ctx.fill();
+  ctx.fillStyle = '#0B1437'; rr(-22, -36, 29, 24, 4); ctx.fill();
+  ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(15, -25); ctx.lineTo(32, -10); ctx.lineTo(32, 30); ctx.quadraticCurveTo(32, 40, 24, 36); ctx.stroke();
+  ctx.restore();
+}
+function check(x, y, s, color, p = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.strokeStyle = color; ctx.lineWidth = 14;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+  const pts = [[-22, 0], [-6, 16], [24, -18]];
+  const L1 = Math.hypot(16, 16), L2 = Math.hypot(30, 34), tot = (L1 + L2) * p;
+  ctx.moveTo(...pts[0]);
+  if (tot <= L1) ctx.lineTo(lerp(-22, -6, tot / L1), lerp(0, 16, tot / L1));
+  else { ctx.lineTo(...pts[1]); const q = (tot - L1) / L2; ctx.lineTo(lerp(-6, 24, q), lerp(16, -18, q)); }
+  ctx.stroke(); ctx.restore();
+}
+function cross(x, y, s, color) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.strokeStyle = color; ctx.lineWidth = 14; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-18, -18); ctx.lineTo(18, 18); ctx.moveTo(18, -18); ctx.lineTo(-18, 18); ctx.stroke(); ctx.restore();
+}
+function leaf(x, y, s, rot, color) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s); ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(0, -30); ctx.quadraticCurveTo(26, -6, 0, 30); ctx.quadraticCurveTo(-26, -6, 0, -30); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(0, 26); ctx.stroke();
+  ctx.restore();
+}
+function cloud(x, y, r, color, alpha) {
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color; ctx.beginPath();
+  ctx.arc(x, y, r, 0, 7); ctx.arc(x + r * 0.8, y + r * 0.15, r * 0.75, 0, 7);
+  ctx.arc(x - r * 0.8, y + r * 0.2, r * 0.7, 0, 7); ctx.arc(x + r * 0.2, y - r * 0.55, r * 0.7, 0, 7);
+  ctx.fill(); ctx.restore();
+}
+
+// ---------- the car ----------
+// origin = ground point under the middle of the car, facing right.
+function car(x, y, s, opt) {
+  const o = Object.assign({ color: C.ev, dark: C.evDark, ev: true, wheel: 0, flip: false, bounce: 0, shake: 0 }, opt);
+  ctx.save(); ctx.translate(x, y); ctx.scale(o.flip ? -s : s, s);
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 4, 235, 16, 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(o.shake * Math.sin(o.wheel * 3.1), -o.bounce + o.shake * Math.sin(o.wheel * 5.3));
+  // cabin
+  ctx.fillStyle = o.color; ctx.beginPath();
+  ctx.moveTo(-150, -140); ctx.lineTo(-98, -228); ctx.quadraticCurveTo(-92, -236, -80, -236);
+  ctx.lineTo(70, -236); ctx.quadraticCurveTo(84, -236, 92, -226); ctx.lineTo(160, -140); ctx.closePath(); ctx.fill();
+  // windows
+  ctx.fillStyle = C.glass;
+  ctx.beginPath(); ctx.moveTo(-128, -146); ctx.lineTo(-88, -218); ctx.lineTo(-14, -218); ctx.lineTo(-14, -146); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(2, -146); ctx.lineTo(2, -218); ctx.lineTo(76, -218); ctx.lineTo(132, -146); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  ctx.beginPath(); ctx.moveTo(20, -150); ctx.lineTo(45, -214); ctx.lineTo(60, -214); ctx.lineTo(35, -150); ctx.closePath(); ctx.fill();
+  // body
+  ctx.fillStyle = o.color; rr(-225, -152, 450, 112, 42); ctx.fill();
+  ctx.fillStyle = o.dark; rr(-225, -78, 450, 38, 19); ctx.fill();
+  // wheel arches
+  ctx.fillStyle = o.dark;
+  for (const wx of [-130, 132]) { ctx.beginPath(); ctx.arc(wx, -44, 64, Math.PI, 0); ctx.fill(); }
+  // door line + handle
+  ctx.strokeStyle = o.dark; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-6, -148); ctx.lineTo(-6, -70); ctx.stroke();
+  ctx.fillStyle = o.dark; rr(14, -128, 30, 8, 4); ctx.fill(); rr(-60, -128, 30, 8, 4); ctx.fill();
+  // lights
+  ctx.fillStyle = C.yellow; rr(196, -134, 28, 20, 8); ctx.fill();
+  ctx.fillStyle = '#FF3B5C'; rr(-226, -136, 18, 22, 6); ctx.fill();
+  if (o.ev) {
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-80, -100, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(-100, -104, 22, 0, 7); ctx.fill();
+    bolt(-100, -104, 0.34, C.evDark);
+  } else {
+    ctx.fillStyle = '#6E7385'; rr(-250, -62, 34, 14, 6); ctx.fill();         // exhaust
+    ctx.fillStyle = o.dark; ctx.beginPath(); ctx.arc(-170, -112, 11, 0, 7); ctx.fill(); // fuel cap
+  }
+  ctx.restore();
+  // wheels
+  for (const wx of [-130, 132]) {
+    ctx.save(); ctx.translate(wx, -48);
+    ctx.fillStyle = C.tire; ctx.beginPath(); ctx.arc(0, 0, 50, 0, 7); ctx.fill();
+    ctx.fillStyle = '#D5DCEB'; ctx.beginPath(); ctx.arc(0, 0, 27, 0, 7); ctx.fill();
+    ctx.rotate(o.wheel); ctx.strokeStyle = '#8A93AD'; ctx.lineWidth = 6;
+    for (let i = 0; i < 5; i++) { ctx.rotate(Math.PI * 2 / 5); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -24); ctx.stroke(); }
+    ctx.fillStyle = '#5B627A'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function road(y, h, offset, alpha = 1) {
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.fillStyle = '#232B4D'; ctx.fillRect(0, y, W, h);
+  ctx.fillStyle = '#2E3864'; ctx.fillRect(0, y, W, 8);
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  const step = 160, off = ((offset % step) + step) % step;
+  for (let x = -step + off; x < W + step; x += step) rr(x, y + h / 2 - 5, 80, 10, 5), ctx.fill();
+  ctx.restore();
+}
+
+// ---------- background ----------
+function background(t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, C.bg1); g.addColorStop(0.55, C.bg2); g.addColorStop(1, C.bg3);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // soft drifting blobs
+  const blobs = [[200, 500, 380, C.ev, .10], [900, 900, 420, '#6C5CE7', .14], [300, 1350, 360, C.gas, .07], [850, 300, 300, '#3FA9F5', .10]];
+  blobs.forEach(([bx, by, r, col, a], i) => {
+    const x = bx + Math.sin(t * 0.35 + i * 2) * 60, y = by + Math.cos(t * 0.3 + i) * 50;
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, hexA(col, a)); rg.addColorStop(1, hexA(col, 0));
+    ctx.fillStyle = rg; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  });
+  // dots
+  ctx.fillStyle = 'rgba(255,255,255,.05)';
+  for (let yy = 40; yy < H; yy += 60) for (let xx = 30 + (yy / 60 % 2) * 30; xx < W; xx += 60) { ctx.beginPath(); ctx.arc(xx, yy, 2.2, 0, 7); ctx.fill(); }
+  // skyline (bottom, decorative — sits under the Reels UI)
+  const base = 1660;
+  for (let layer = 0; layer < 2; layer++) {
+    ctx.fillStyle = layer ? '#1A2352' : '#202A5E';
+    const sp = layer ? 25 : 12, off = (t * sp) % 1200;
+    for (let i = 0; i < 24; i++) {
+      const bw = 70 + rand(i + layer * 50) * 70, bh = 90 + rand(i * 3 + layer * 9) * (layer ? 150 : 230);
+      let x = i * 100 - off; if (x < -150) x += 2400;
+      ctx.fillRect(x, base - bh, bw, bh + 4);
+      ctx.fillStyle = 'rgba(255,210,63,.18)';
+      for (let wy = base - bh + 18; wy < base - 20; wy += 34) for (let wx = x + 12; wx < x + bw - 16; wx += 24)
+        if (rand(wx * 0.7 + wy) > 0.55) ctx.fillRect(wx, wy, 9, 14);
+      ctx.fillStyle = layer ? '#1A2352' : '#202A5E';
+    }
+  }
+  road(base, H - base, -t * 260);
+}
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+
+// ---------- header / progress / captions ----------
+const TITLES = [null,
+  ['JARAK TEMPUH', '#5CC8FF'], ['BIAYA BENSIN', C.gas], ['BIAYA LISTRIK', C.ev],
+  ['BIAYA PER KM', C.yellow], ['TOTAL HEMAT', C.yellow], ['TIPS HEMAT', '#B49CFF'], null];
+
+function progressBar(t) {
+  const n = TIMELINE.scenes.length, gap = 10, x0 = 60, w = (W - 120 - gap * (n - 1)) / n;
+  TIMELINE.scenes.forEach((s, i) => {
+    const x = x0 + i * (w + gap);
+    ctx.fillStyle = 'rgba(255,255,255,.22)'; rr(x, 190, w, 8, 4); ctx.fill();
+    const p = prog(t, s.start, s.end);
+    if (p > 0) { ctx.fillStyle = '#fff'; rr(x, 190, Math.max(8, w * p), 8, 4); ctx.fill(); }
+  });
+}
+
+function header(i, lt) {
+  const tt = TITLES[i]; if (!tt) return;
+  const [title, col] = tt;
+  const p = pop(lt, 0.05, 0.5);
+  withT(540, 300, p, 0, clamp(p * 2), () => {
+    // number badge
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, -10, 46, 0, 7); ctx.fill();
+    text(String(i), 0, -6, 54, C.ink, 900);
+  });
+  const p2 = eOut(prog(lt, 0.2, 0.7));
+  ctx.save(); ctx.globalAlpha *= p2;
+  let size = 92; while (textW(title, size) > 960) size -= 4;
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowOffsetY = 6;
+  text(title, 540, 420 + (1 - p2) * 40, size, '#fff', 900);
+  ctx.restore();
+  // underline
+  const uw = eOut(prog(lt, 0.45, 0.9)) * 220;
+  ctx.fillStyle = col; rr(540 - uw / 2, 478, uw, 10, 5); ctx.fill();
+}
+
+const HIGHLIGHT = new Set(['50', 'km', '1.500', '12', '125', 'liter', 'pertalite', 'rp1.250.000', '7', 'kwh', '240', 'rumah',
+  'rp450.000', 'rp830', 'rp300', 'hemat', 'rp800', 'ribu', 'rp10', 'juta', 'rp48', '5', 'spklu', 'mahal', 'follow', 'simpan', 'sejuta']);
+function chunks(words) {
+  const out = []; let cur = [];
+  words.forEach((w, k) => {
+    cur.push(w);
+    const len = cur.map(x => x[0]).join(' ').length;
+    const endPunct = /[.,!?]$/.test(w[0]);
+    if (len > 17 || (endPunct && len > 6) || k === words.length - 1) { out.push(cur); cur = []; }
+  });
+  if (cur.length) out.push(cur);
+  return out;
+}
+function captions(scene, t) {
+  const cs = chunks(scene.words);
+  let ch = null, idx = -1;
+  for (let k = 0; k < cs.length; k++) {
+    const s = cs[k][0][1] - 0.05, e = k < cs.length - 1 ? cs[k + 1][0][1] - 0.05 : cs[k][cs[k].length - 1][2] + 0.35;
+    if (t >= s && t < e) { ch = cs[k]; idx = k; break; }
+  }
+  if (!ch) return;
+  const p = pop(t, ch[0][1] - 0.05, 0.22);
+  const size = 66, words = ch.map(w => w[0].toUpperCase());
+  const space = textW(' ', size, 900);
+  const widths = words.map(w => textW(w, size, 900));
+  const total = widths.reduce((a, b) => a + b, 0) + space * (words.length - 1);
+  withT(540, 1395, 0.85 + 0.15 * p, 0, clamp(p * 3), () => {
+    ctx.fillStyle = 'rgba(8,12,35,.72)'; rr(-total / 2 - 36, -62, total + 72, 124, 34); ctx.fill();
+    let x = -total / 2;
+    ch.forEach((w, k) => {
+      const active = t >= w[1] - 0.03;
+      const key = HIGHLIGHT.has(w[0].toLowerCase().replace(/[.,!?]/g, ''));
+      const col = active ? (key ? C.yellow : '#FFFFFF') : 'rgba(255,255,255,.45)';
+      ctx.save(); ctx.lineWidth = 10; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineJoin = 'round';
+      ctx.font = `900 ${size}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.strokeText(words[k], x, 4); ctx.fillStyle = col; ctx.fillText(words[k], x, 4); ctx.restore();
+      x += widths[k] + space;
+    });
+  });
+}
+
+// ---------- scenes ----------
+// Illustration zone: y ≈ 520 … 1300
+const fmt = v => Math.round(v).toLocaleString('id-ID');
+function wordT(scene, w, n = 1) {             // start time of the n-th word matching w in this scene
+  let k = 0; for (const x of scene.words) if (x[0].toLowerCase().startsWith(w.toLowerCase()) && ++k === n) return x[1];
+  return scene.start;
+}
+function foot(str, lt, at = 1.5) {
+  ctx.save(); ctx.globalAlpha *= eOut(prog(lt, at, at + 0.5));
+  text(str, 540, 1308, 25, 'rgba(255,255,255,.62)', 600); ctx.restore();
+}
+function receipt(x, y, w, lines, p, total, totCol) {   // a printed fuel/power slip, p = 0..1 printed
+  const h = 120 + lines.length * 62 + 120, hh = h * p;
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; rr(-w / 2 + 10, 14, w, hh, 18); ctx.fill();
+  ctx.beginPath(); ctx.rect(-w / 2 - 20, 0, w + 40, hh); ctx.clip();
+  ctx.fillStyle = '#FFFDF5'; rr(-w / 2, 0, w, h, 18); ctx.fill();
+  // zigzag bottom edge
+  ctx.fillStyle = '#FFFDF5'; ctx.beginPath(); ctx.moveTo(-w / 2, h - 2);
+  for (let i = 0; i <= 20; i++) ctx.lineTo(-w / 2 + i * w / 20, h + (i % 2 ? 12 : -2)); ctx.fill();
+  lines.forEach(([l, r, col], i) => {
+    const ly = 70 + i * 62;
+    text(l, -w / 2 + 34, ly, 34, '#3A4160', 700, 'left'); text(r, w / 2 - 34, ly, 36, col || C.ink, 900, 'right');
+  });
+  const ty = 70 + lines.length * 62 + 10;
+  ctx.strokeStyle = '#C9CEDD'; ctx.setLineDash([12, 10]); ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-w / 2 + 30, ty - 20); ctx.lineTo(w / 2 - 30, ty - 20); ctx.stroke(); ctx.setLineDash([]);
+  text('TOTAL', -w / 2 + 34, ty + 40, 34, '#3A4160', 900, 'left');
+  text(total, w / 2 - 34, ty + 40, 46, totCol, 900, 'right');
+  ctx.restore();
+}
+
+function scene0(lt, dur, t, sc) {   // HOOK
+  const a = pop(lt, 0.0, 0.5), b = pop(lt, 0.3, 0.5);
+  withT(540, 330, a, -0.03, 1, () => text('BENSIN vs LISTRIK', 0, 0, 88, '#fff', 900));
+  withT(540, 440, b, 0.02, 1, () => pill('Berapa biayanya sebulan?', 0, 0, 46, C.yellow, C.ink));
+  // fuel pump + receipt rolling out with a racing total
+  const pp = pop(lt, 0.4, 0.5);
+  withT(270, 1000, pp, 0, 1, () => {
+    ctx.fillStyle = C.gas; rr(-120, -330, 240, 400, 34); ctx.fill();
+    ctx.fillStyle = C.gasDark; rr(-120, 40, 240, 40, 14); ctx.fill();
+    ctx.fillStyle = '#0B1437'; rr(-90, -290, 180, 120, 16); ctx.fill();
+    const v = 1250000 * eOut(prog(lt, 1.0, 3.6));
+    text('Rp', -70, -255, 26, C.yellow, 800, 'left');
+    text(fmt(v), 78, -212, 32, C.yellow, 900, 'right');
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(0, -80, 52, 0, 7); ctx.fill();
+    pumpIcon(4, -80, 0.85, C.gas);
+    ctx.strokeStyle = '#2B3352'; ctx.lineWidth = 16; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(120, -150); ctx.quadraticCurveTo(220, -120, 200, 40); ctx.stroke();
+  });
+  const big = pop(lt, 3.4, 0.5);
+  withT(720, 860, big, -0.08, 1, () => {
+    ctx.fillStyle = '#fff'; rr(-210, -110, 420, 220, 30); ctx.fill();
+    text('Sejuta lebih?!', 0, -40, 44, C.ink, 900);
+    text('Rp1.250.000', 0, 34, 66, C.gas, 900);
+  });
+  const ev = eOut(prog(lt, 1.6, 2.8));
+  car(lerp(1400, 760, ev), 1250, 0.6, { color: C.ev, dark: C.evDark, ev: true, wheel: -lt * 6, flip: true });
+}
+
+function scene1(lt, dur, t, sc) {   // JARAK
+  // odometer
+  const op = pop(lt, 0.2, 0.5);
+  withT(540, 610, op, 0, 1, () => {
+    ctx.fillStyle = '#0A1030'; rr(-260, -70, 520, 140, 26); ctx.fill();
+    ctx.strokeStyle = '#5CC8FF'; ctx.lineWidth = 5; rr(-260, -70, 520, 140, 26); ctx.stroke();
+    const km = Math.round(50 * eOut(prog(lt, 0.4, 1.8)));
+    text(String(km).padStart(3, '0'), -40, 4, 92, '#fff', 900);
+    text('km/hari', 150, 10, 40, '#5CC8FF', 800);
+  });
+  // calendar with 30 days filling
+  const cp = eOut(prog(lt, 0.9, 1.4));
+  ctx.save(); ctx.globalAlpha *= cp;
+  const cx = 540, cy = 740, cw = 620, ch = 360;
+  ctx.fillStyle = '#fff'; rr(cx - cw / 2, cy, cw, ch, 26); ctx.fill();
+  ctx.fillStyle = '#E63946'; rr(cx - cw / 2, cy, cw, 70, 26); ctx.fill(); ctx.fillRect(cx - cw / 2, cy + 40, cw, 30);
+  text('30 HARI', cx, cy + 38, 40, '#fff', 900);
+  const fillT = wordT(sc, 'atau');
+  for (let d = 0; d < 30; d++) {
+    const col = d % 7, row = Math.floor(d / 7), x = cx - cw / 2 + 30 + col * 82, y = cy + 92 + row * 52;
+    const on = t > fillT - 1.2 + d * 0.045;
+    ctx.fillStyle = on ? '#5CC8FF' : '#E8ECF5'; rr(x, y, 64, 40, 10); ctx.fill();
+    if (on) check(x + 32, y + 20, 0.45, '#0B1437');
+  }
+  ctx.restore();
+  // result
+  const rp_ = pop(t, wordT(sc, '1.500'), 0.5);
+  withT(540, 1205, rp_, 0, 1, () => {
+    ctx.fillStyle = C.yellow; rr(-330, -62, 660, 124, 62); ctx.fill();
+    text('= 1.500 km/bulan', 0, 4, 64, C.ink, 900);
+  });
+}
+
+function scene2(lt, dur, t, sc) {   // BENSIN
+  // tank filling
+  const tp = pop(lt, 0.2, 0.5), lit = 125 * eOut(prog(t, wordT(sc, 'butuh') - 0.5, wordT(sc, 'Pertalite') + 0.3));
+  withT(250, 920, tp, 0, 1, () => {
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; rr(-150, -330, 300, 560, 40); ctx.fill();
+    const fh = 500 * lit / 125;
+    ctx.save(); rr(-130, -310, 260, 520, 30); ctx.clip();
+    const g = ctx.createLinearGradient(0, 210 - fh, 0, 210); g.addColorStop(0, '#FF8A6E'); g.addColorStop(1, C.gasDark);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-140, 210);
+    for (let x = -140; x <= 140; x += 10) ctx.lineTo(x, 210 - fh + Math.sin(x * 0.05 + lt * 6) * 8);
+    ctx.lineTo(140, 210); ctx.fill(); ctx.restore();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; rr(-130, -310, 260, 520, 30); ctx.stroke();
+    for (let i = 1; i < 5; i++) { ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(100, -310 + i * 104, 30, 5); }
+    text(fmt(lit) + ' L', 0, -40, 72, '#fff', 900);
+    text('Pertalite', 0, 20, 34, 'rgba(255,255,255,.85)', 800);
+  });
+  // receipt
+  const p = eOut(prog(lt, 0.5, 2.4));
+  receipt(735, 590, 470, [['Jarak', '1.500 km'], ['Konsumsi', '12 km/L'], ['BBM', fmt(lit) + ' L'], ['Harga', 'Rp10.000/L']], p,
+    'Rp' + fmt(1250000 * eOut(prog(t, wordT(sc, 'Totalnya'), wordT(sc, 'Totalnya') + 1.6))), C.gas);
+  foot('Pertalite Rp10.000/L · harga Desember 2026', lt, 2);
+}
+
+function scene3(lt, dur, t, sc) {   // LISTRIK
+  const bp = pop(lt, 0.2, 0.5), kwh = 238 * eOut(prog(t, wordT(sc, 'butuh') - 0.5, wordT(sc, 'kWh.') + 0.2));
+  withT(250, 900, bp, 0, 1, () => {
+    ctx.fillStyle = '#fff'; rr(-40, -345, 80, 40, 12); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 10; rr(-140, -310, 280, 540, 36); ctx.stroke();
+    const n = 6, lv = kwh / 238 * n;
+    for (let i = 0; i < n; i++) {
+      const f = clamp(lv - i);
+      ctx.fillStyle = 'rgba(255,255,255,.1)'; rr(-115, 135 - i * 82, 230, 70, 14); ctx.fill();
+      if (f > 0) { ctx.fillStyle = C.ev; ctx.globalAlpha = 0.35 + 0.65 * f; rr(-115, 135 - i * 82, 230, 70, 14); ctx.fill(); ctx.globalAlpha = 1; }
+    }
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 12;
+    text(fmt(kwh), 0, -60, 84, '#fff', 900); text('kWh', 0, 10, 40, '#fff', 800); ctx.restore();
+  });
+  // split home / SPKLU
+  const sT = wordT(sc, 'Kalau');
+  const rows = [['Rumah 80%', '190 kWh × Rp1.445', 'Rp275 rb', 'home'], ['SPKLU 20%', '48 kWh × ±Rp3.663', 'Rp174 rb', 'spklu']];
+  rows.forEach(([a, b, c, ic], i) => {
+    const p = pop(t, sT - 0.6 + i * 0.5, 0.45);
+    withT(735, 640 + i * 200, p, 0, 1, () => {
+      ctx.fillStyle = 'rgba(255,255,255,.1)'; rr(-235, -80, 470, 160, 28); ctx.fill();
+      ctx.fillStyle = i ? C.yellow : C.ev; ctx.beginPath(); ctx.arc(-170, -10, 42, 0, 7); ctx.fill();
+      if (ic === 'home') { ctx.fillStyle = C.ink; ctx.beginPath(); ctx.moveTo(-170, -38); ctx.lineTo(-196, -12); ctx.lineTo(-144, -12); ctx.fill(); ctx.fillRect(-190, -14, 40, 28); }
+      else plugIcon(-170, -14, 0.42, C.ink);
+      text(a, -110, -36, 38, '#fff', 900, 'left');
+      text(b, -110, 10, 27, 'rgba(255,255,255,.75)', 700, 'left');
+      text(c, 210, 50, 38, i ? C.yellow : C.ev, 900, 'right');
+    });
+  });
+  const tot = pop(t, wordT(sc, 'totalnya'), 0.5);
+  withT(735, 1100, tot, -0.04, 1, () => {
+    ctx.fillStyle = C.ev; rr(-235, -80, 470, 160, 30); ctx.fill();
+    text('TOTAL', 0, -38, 32, C.ink, 900);
+    text('±Rp450.000', 0, 22, 66, C.ink, 900);
+  });
+  foot('PLN 1.300–2.200 VA Rp1.444,70/kWh · SPKLU incl. biaya layanan & PPN · rugi cas 10%', lt, 2.5);
+}
+
+function coinStack(x, base, n, shown, col, lt) {
+  for (let i = 0; i < n; i++) {
+    const p = clamp(shown - i); if (p <= 0) continue;
+    const y = base - i * 46 - (1 - eOut(p)) * 300;
+    ctx.save(); ctx.globalAlpha *= clamp(p * 3);
+    ctx.fillStyle = col === 'gas' ? '#C98A12' : '#0E7F63'; ctx.beginPath(); ctx.ellipse(x, y + 10, 110, 30, 0, 0, 7); ctx.fill();
+    ctx.fillRect(x - 110, y - 8, 220, 18);
+    ctx.fillStyle = col === 'gas' ? C.yellow : C.ev; ctx.beginPath(); ctx.ellipse(x, y - 8, 110, 30, 0, 0, 7); ctx.fill();
+    text('100', x, y - 6, 26, col === 'gas' ? '#8A5A00' : '#064D3B', 900);
+    ctx.restore();
+  }
+}
+function scene4(lt, dur, t, sc) {   // PER KM
+  const base = 1150, gT = wordT(sc, 'bensin'), eT = wordT(sc, 'listrik');
+  coinStack(300, base, 8, (t - gT + 0.2) * 5, 'gas', lt);
+  coinStack(780, base, 3, (t - eT + 0.2) * 5, 'ev', lt);
+  const g = pop(t, gT + 1.2, 0.4), e = pop(t, eT + 0.8, 0.4);
+  withT(300, 690, g, -0.03, 1, () => { text('Rp833', 0, 0, 92, C.gas, 900); text('per km · BENSIN', 0, 62, 32, '#fff', 800); });
+  withT(780, 920, e, 0.03, 1, () => { text('Rp300', 0, 0, 92, C.ev, 900); text('per km · LISTRIK', 0, 62, 32, '#fff', 800); });
+  ctx.fillStyle = 'rgba(255,255,255,.25)'; rr(120, base + 40, 840, 6, 3); ctx.fill();
+  const st = pop(t, eT + 1.6, 0.5);
+  withT(800, 640, st * (1 + 0.04 * Math.sin(lt * 6)), 0.12, 1, () => {
+    ctx.fillStyle = C.yellow; ctx.beginPath();
+    for (let i = 0; i < 24; i++) { const r = i % 2 ? 105 : 122, an = i / 24 * Math.PI * 2; ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r); }
+    ctx.fill(); text('2,8×', 0, -16, 70, C.ink, 900); text('LEBIH MURAH', 0, 40, 26, C.ink, 900);
+  });
+  foot('1 koin = Rp100', lt, 1.2);
+}
+
+function scene5(lt, dur, t, sc) {   // TOTAL HEMAT — diverging cumulative lines
+  const L = 130, R = 950, T = 560, B = 1160, yrs = 5, top = 80e6;
+  const X = y => L + y / yrs * (R - L), Y = v => B - v / top * (B - T);
+  const p = eInOut(prog(lt, 0.3, 6.0)), yr = p * yrs;
+  ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 2;
+  for (let v = 0; v <= top; v += 20e6) { ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(R, Y(v)); ctx.stroke(); text(v ? (v / 1e6) + ' jt' : '0', L - 14, Y(v), 26, 'rgba(255,255,255,.55)', 700, 'right'); }
+  for (let y = 0; y <= yrs; y++) text(y ? 'Th ' + y : '', X(y), B + 34, 26, 'rgba(255,255,255,.55)', 700);
+  const gas = 1.25e6 * 12, ev = 0.45e6 * 12;
+  ctx.fillStyle = 'rgba(255,210,63,.5)'; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(yr), Y(gas * yr)); ctx.lineTo(X(yr), Y(ev * yr)); ctx.fill();
+  ctx.lineCap = 'round'; ctx.lineWidth = 12;
+  ctx.strokeStyle = C.gas; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(yr), Y(gas * yr)); ctx.stroke();
+  ctx.strokeStyle = C.ev; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(yr), Y(ev * yr)); ctx.stroke();
+  if (p > 0.02) {
+    ctx.fillStyle = C.gas; ctx.beginPath(); ctx.arc(X(yr), Y(gas * yr), 16, 0, 7); ctx.fill();
+    ctx.fillStyle = C.ev; ctx.beginPath(); ctx.arc(X(yr), Y(ev * yr), 16, 0, 7); ctx.fill();
+  }
+  withT(240, 600, pop(lt, 0.6, 0.4), 0, 1, () => { pill('Bensin', 0, 0, 32, C.gas, '#fff'); pill('Listrik', 0, 64, 32, C.ev, C.ink); });
+  // savings badges synced to narration
+  const items = [['sebulan', 'Rp800 rb', '/bulan'], ['setahun', '±Rp9,6 jt', '/tahun'], ['tahun!', 'Rp48 jt', '/5 tahun']];
+  items.forEach(([w, v, u], i) => {
+    const q = pop(t, wordT(sc, w) - (i === 0 ? 0.9 : 0.6), 0.45);
+    const last = i === 2;
+    withT(last ? 690 : 330 + i * 0, last ? 860 : 760 + i * 120, q, last ? -0.05 : 0, 1, () => {
+      const w2 = last ? 300 : 290, h = last ? 130 : 96;
+      ctx.fillStyle = last ? C.yellow : 'rgba(11,20,55,.85)'; rr(-w2 / 2, -h / 2, w2, h, 24); ctx.fill();
+      if (!last) { ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 3; rr(-w2 / 2, -h / 2, w2, h, 24); ctx.stroke(); }
+      text('Hemat ' + u.slice(1), 0, last ? -32 : -22, last ? 28 : 24, last ? C.ink : 'rgba(255,255,255,.75)', 800);
+      text(v, 0, last ? 18 : 16, last ? 64 : 46, last ? C.ink : C.yellow, 900);
+    });
+  });
+  foot('Asumsi harga BBM & listrik tetap', lt, 2);
+}
+
+function scene6(lt, dur, t, sc) {   // TIPS — home vs SPKLU
+  // house
+  const hp = pop(lt, 0.2, 0.5);
+  withT(290, 980, hp, 0, 1, () => {
+    ctx.fillStyle = '#2E3B7A'; ctx.beginPath(); ctx.moveTo(-200, -170); ctx.lineTo(0, -330); ctx.lineTo(200, -170); ctx.fill();
+    ctx.fillStyle = '#F4F1E8'; ctx.fillRect(-170, -175, 340, 260);
+    ctx.fillStyle = '#C9D2EA'; ctx.fillRect(-130, -130, 90, 80); ctx.fillStyle = C.ev; ctx.fillRect(30, -100, 100, 185);
+    ctx.fillStyle = '#fff'; rr(-170, 100, 340, 120, 24); ctx.fill();
+    text('Rp1.445', 0, 140, 52, C.ink, 900); text('per kWh · RUMAH', 0, 192, 26, '#3A4160', 800);
+  });
+  const sp = pop(lt, 0.6, 0.5);
+  withT(790, 980, sp, 0, 1, () => {
+    ctx.fillStyle = '#5A647F'; rr(-90, -320, 180, 400, 26); ctx.fill();
+    ctx.fillStyle = '#0B1437'; rr(-62, -290, 124, 90, 14); ctx.fill(); bolt(0, -245, 0.6, C.yellow);
+    ctx.strokeStyle = '#2B3352'; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(90, -150); ctx.quadraticCurveTo(160, -60, 120, 60); ctx.stroke();
+    text('SPKLU', 0, -130, 36, '#fff', 900);
+    ctx.fillStyle = '#fff'; rr(-170, 100, 340, 120, 24); ctx.fill();
+    text('±Rp3.663', 0, 140, 52, C.gas, 900); text('per kWh · FAST CHARGING', 0, 192, 24, '#3A4160', 800);
+  });
+  const ck = pop(t, wordT(sc, 'hemat,') - 0.2, 0.45);
+  withT(290, 640, ck, -0.06, 1, () => {
+    ctx.fillStyle = C.ev; rr(-200, -50, 400, 100, 50); ctx.fill();
+    check(-140, 2, 0.9, C.ink, 1); text('LEBIH HEMAT', 30, 4, 40, C.ink, 900);
+  });
+  const mh = pop(t, wordT(sc, 'mahal') - 0.3, 0.45);
+  withT(790, 640, mh, 0.06, 1, () => {
+    ctx.fillStyle = C.gas; rr(-170, -50, 340, 100, 50); ctx.fill();
+    text('±2,5× LEBIH MAHAL', 0, 4, 32, '#fff', 900);
+  });
+  foot('SPKLU: Rp2.466,78/kWh + biaya layanan Rp25.000/sesi + PPN 11%', lt, 2);
+}
+
+function scene7(lt, dur, t, scene) {   // OUTRO
+  const tp = pop(lt, 0.05, 0.5);
+  withT(540, 330, tp, 0, 1, () => { text('BIAYA PER BULAN', 0, 0, 76, '#fff', 900); text('untuk 1.500 km', 0, 70, 38, 'rgba(255,255,255,.75)', 700); });
+  const rows = [['Bensin', 'Rp1.250.000', C.gas, 1], ['Listrik', '±Rp450.000', C.ev, 0.36]];
+  rows.forEach(([l, v, col, w], i) => {
+    const p = eOut(prog(lt, 0.4 + i * 0.3, 1.2 + i * 0.3));
+    const y = 560 + i * 150;
+    text(l, 120, y, 44, '#fff', 900, 'left');
+    ctx.fillStyle = col; rr(330, y - 50, Math.max(8, 620 * w * p), 100, 22); ctx.fill();
+    if (p > 0.3) text(v, w > 0.5 ? 330 + 620 * w * p - 24 : 330 + 620 * w * p + 20, y + 4, 44, w > 0.5 ? '#fff' : '#fff', 900, w > 0.5 ? 'right' : 'left');
+  });
+  const hp = pop(lt, 1.6, 0.5);
+  withT(540, 900, hp, -0.03, 1, () => {
+    ctx.fillStyle = C.yellow; rr(-330, -70, 660, 140, 34); ctx.fill();
+    text('HEMAT ±Rp9,6 JT / TAHUN', 0, 4, 48, C.ink, 900);
+  });
+  const roadY = 1260;
+  road(roadY - 4, 60, -lt * 300, eOut(prog(lt, 0.3, 0.8)));
+  const xe = lerp(-300, 540, eOut(prog(lt, 1.0, 2.6)));
+  car(xe, roadY, 0.6, { color: C.ev, dark: C.evDark, ev: true, wheel: lt * 7 });
+  const cp = pop(t, scene.speechEnd + 0.1, 0.5);
+  withT(540, 1395, cp * (1 + 0.04 * Math.sin(t * 7)), 0, 1, () => {
+    const w = 700, h = 130;
+    ctx.fillStyle = C.yellow; rr(-w / 2, -h / 2, w, h, h / 2); ctx.fill();
+    text('FOLLOW & SIMPAN!', 0, 3, 52, C.ink, 900);
+    ctx.strokeStyle = 'rgba(255,210,63,' + (1 - (t * 1.2 % 1)) + ')'; ctx.lineWidth = 6;
+    const g = (t * 1.2 % 1) * 30; rr(-w / 2 - g, -h / 2 - g, w + g * 2, h + g * 2, h / 2 + g); ctx.stroke();
+  });
+}
+
+const SCENES = [scene0, scene1, scene2, scene3, scene4, scene5, scene6, scene7];
+
+// ---------- main ----------
+function render(t) {
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  background(t);
+  const S = TIMELINE.scenes;
+  let i = S.findIndex(s => t >= s.start && t < s.end); if (i < 0) i = S.length - 1;
+  const s = S[i], lt = t - s.start, dur = s.end - s.start;
+  // transition: fade/slide out in last 0.3 s, in during first 0.3 s
+  const inP = eOut(prog(lt, 0, 0.3)), outP = i < S.length - 1 ? 1 - eInOut(prog(lt, dur - 0.3, dur)) : 1;
+  const a = Math.min(inP, outP);
+  ctx.save(); ctx.globalAlpha = a; ctx.translate((1 - outP) * -120, 0);
+  header(i, lt);
+  SCENES[i](lt, dur, t, s);
+  ctx.restore();
+  // flash on cut
+  const fl = 1 - prog(lt, 0, 0.25);
+  if (i > 0 && fl > 0) { ctx.fillStyle = `rgba(255,255,255,${0.18 * fl})`; ctx.fillRect(0, 0, W, H); }
+  progressBar(t);
+  // captions (hidden in outro once the CTA shows)
+  if (!(i === S.length - 1 && t > s.speechEnd + 0.1)) captions(s, t);
+  // brand tag
+  ctx.save(); ctx.globalAlpha = 0.85;
+  text('BIAYA BENSIN vs LISTRIK', 540, 150, 26, 'rgba(255,255,255,.75)', 800);
+  ctx.restore();
+  // global fade in / out
+  const gf = Math.min(prog(t, 0, 0.25), 1 - prog(t, TIMELINE.duration - 0.35, TIMELINE.duration));
+  if (gf < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - gf})`; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+}
+window.render = render;
+
+// standalone preview: open with ?play and timeline.json next to it
+if (location.search.includes('play')) {
+  fetch('build/timeline.json').then(r => r.json()).then(tl => {
+    window.TIMELINE = tl; const t0 = performance.now();
+    (function loop() { render(((performance.now() - t0) / 1000) % tl.duration); requestAnimationFrame(loop); })();
+  });
+}
+</script>
+</body>
+</html>
