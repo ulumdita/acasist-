@@ -3,129 +3,164 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Biaya Bensin vs Listrik</title>
+<title>Kalkulator Bensin vs Listrik</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
 <style>
-/* VOICE work: a money tool, newspaper-graphics calm, plain Indonesian
-   IDEA a fuel receipt vs a PLN meter slip: two bills set side by side, the gap between them is the saving
-   PICTURE live monthly bills as two thick bars + a 5-year cumulative line chart that splits apart
+/* VOICE work: a money tool for car buyers, plain Indonesian, newspaper-graphics calm
+   IDEA two running bills side by side (SPBU receipt vs PLN slip); the EV starts dearer at the dealer and the lines cross at break-even
+   PICTURE live monthly bars + a total-cost-of-ownership chart whose two lines cross, with the break-even year marked
    COLOUR white / ink #101418; fuel orange #f0582f, electric green #0c9f7a, highlight yellow #ffd84a; night #0e1116
    TYPE Figtree 800 for figures and titles, Figtree 400/600 for text
-   LAYOUT laptop: inputs left (1 col), result right (1.4 col); below: chart, worked sums, scenarios, prices. phone: title, result, inputs */
+   LAYOUT laptop: inputs left, results right (bars, key figures, crossing chart); below: yearly table, worked sums, prices. phone: title, results, inputs */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#101418,#eef1f5);--mut:light-dark(#5b6472,#9aa4b2);--line:light-dark(#e3e6eb,#262c36);--panel:light-dark(#f5f6f8,#161b23);--gas:#f0582f;--ev:light-dark(#0c9f7a,#22c99c);--hi:#ffd84a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
-.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.band{padding-block:clamp(22px,3.2vw,48px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
-h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance;font-weight:800}
-h2{font-size:clamp(24px,2.6vw,32px);line-height:1.1;letter-spacing:-.01em;margin:0 0 14px;font-weight:800;text-wrap:balance}
-.lede{font-size:18px;max-width:62ch;margin:0;color:var(--ink)}
+h1{font-size:clamp(32px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance;font-weight:800}
+h2{font-size:clamp(22px,2.4vw,30px);line-height:1.1;letter-spacing:-.01em;margin:0 0 12px;font-weight:800;text-wrap:balance}
+.lede{font-size:18px;max-width:70ch;margin:0}
 .lede b{background:var(--hi);color:#101418;padding:0 4px;border-radius:3px}
-.mut{color:var(--mut)}
-.small{font-size:14px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:clamp(20px,3vw,40px);margin-top:26px;align-items:start}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
-fieldset{border:0;margin:0 0 18px;padding:0}
-legend{font-weight:800;font-size:17px;margin-bottom:8px;display:flex;align-items:center;gap:8px}
-.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
-label{display:block;font-weight:600;font-size:15px;margin:12px 0 4px}
+.mut{color:var(--mut)}.small{font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:clamp(20px,3vw,40px);margin-top:24px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 18px 18px}
+details{border-bottom:1px solid var(--line);padding:6px 0}
+details:last-of-type{border-bottom:0}
+summary{font-weight:800;font-size:17px;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";margin-left:auto;font-size:22px;color:var(--mut)}
+details[open] summary::after{content:"–"}
+summary .val{font-weight:600;font-size:14px;color:var(--mut);margin-left:auto;white-space:nowrap}
+summary .val+span{display:none}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}
+label{display:block;font-weight:600;font-size:15px;margin:10px 0 4px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-input[type=number],select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:9px 10px;min-height:44px;width:100%}
-input[type=number]{max-width:150px;text-align:right;font-variant-numeric:tabular-nums}
-input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+input[type=text],input[type=number],select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:9px 10px;min-height:44px;width:100%}
+input[type=text],input[type=number]{max-width:170px;text-align:right;font-variant-numeric:tabular-nums}
+.pair input{max-width:none}
+input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
 input[type=range]{flex:1;min-width:140px;accent-color:var(--ink);height:44px}
 .unit{color:var(--mut);font-size:14px;white-space:nowrap}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-.chip{font:inherit;font-size:14px;font-weight:600;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 12px;min-height:40px;cursor:pointer}
-.chip:hover{border-color:var(--ink)}
+.chip,.btn{font:inherit;font-size:14px;font-weight:600;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 12px;min-height:40px;cursor:pointer}
+.chip:hover,.btn:hover{border-color:var(--ink)}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-button.reset{font:inherit;font-weight:600;background:none;border:1.5px solid var(--line);color:var(--ink);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
-.res{}
-.bill{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 14px;align-items:center;margin:8px 0 18px}
+.btn{border-radius:10px;min-height:44px}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
+.bill{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 14px;align-items:center;margin:8px 0 16px}
 .bill .nm{font-weight:800;font-size:18px}
 .bill .nm small{display:block;font-weight:400;font-size:14px;color:var(--mut)}
-.bar{height:58px;border-radius:10px;transition:width .5s cubic-bezier(.2,.8,.2,1);display:flex;align-items:center;justify-content:flex-end;padding:0 14px;color:#fff;font-weight:800;font-size:clamp(18px,2.2vw,24px);white-space:nowrap;min-width:3px}
-.bar.out{justify-content:flex-start;color:var(--ink)}
-.save{border-top:2px solid var(--ink);padding-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:14px}
-.save div{display:flex;flex-direction:column}
-.save b{font-size:clamp(24px,3vw,34px);line-height:1.1;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
-.save span{font-size:14px;color:var(--mut)}
-.save .big b{background:var(--hi);color:#101418;padding:2px 8px;border-radius:6px;align-self:flex-start}
-.fig{position:relative;min-height:320px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.bar{height:54px;border-radius:10px;transition:width .5s cubic-bezier(.2,.8,.2,1);display:flex;align-items:center;justify-content:flex-end;padding:0 14px;color:#fff;font-weight:800;font-size:clamp(18px,2.1vw,23px);white-space:nowrap}
+.bar.out{justify-content:flex-start;color:var(--ink);background:none!important}
+.kpis{border-top:2px solid var(--ink);padding-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:14px}
+.kpis div{display:flex;flex-direction:column}
+.kpis b{font-size:clamp(22px,2.7vw,31px);line-height:1.1;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpis span{font-size:14px;color:var(--mut)}
+.kpis .big b{background:var(--hi);color:#101418;padding:2px 8px;border-radius:6px;align-self:flex-start}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 svg text{font-family:Figtree,system-ui,sans-serif;font-size:14px;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin:0 0 6px}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
 table{border-collapse:collapse;width:100%;font-size:15px}
-th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{font-weight:600;color:var(--mut);font-size:14px}
 td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.cross td{background:color-mix(in srgb,var(--hi) 35%,transparent)}
 .scroll{overflow-x:auto}
-.sum{font-variant-numeric:tabular-nums;line-height:1.8}
+.sum{font-variant-numeric:tabular-nums;line-height:1.75}
 .sum p{margin:0 0 10px}
 .sum code{font-family:inherit;font-weight:600;background:var(--panel);border-radius:5px;padding:1px 6px;white-space:nowrap}
 a{color:inherit;text-underline-offset:3px}
 ul.src{padding-left:18px;margin:8px 0 0}
 .gap{border-top:1px solid var(--line)}
-@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.res{position:static;order:-1}.two{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.bill{grid-template-columns:minmax(0,1fr)}.bar{height:48px}}
+.toast{font-size:14px;color:var(--ev);font-weight:600;margin-left:6px}
+@media(max-width:900px){.grid,.two{grid-template-columns:minmax(0,1fr)}.res{order:-1}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.bill{grid-template-columns:minmax(0,1fr)}.bar{height:46px}}
 @media(prefers-reduced-motion:reduce){.bar{transition:none}}
 </style>
 </head>
 <body>
 <section class="band"><div class="wrap">
-  <h1 id="title">Mobil listrik: biaya energinya sekitar sepertiga mobil bensin</h1>
+  <h1 id="title">Kalkulator mobil bensin vs listrik</h1>
   <p class="lede" id="lede">Menghitung…</p>
+  <div class="presets" role="group" aria-label="Contoh pasangan mobil">
+    <span class="small mut" style="align-self:center">Contoh pasangan:</span>
+    <button type="button" class="chip" data-p="0">LCGC vs city car listrik</button>
+    <button type="button" class="chip" data-p="1">MPV vs SUV kompak listrik</button>
+    <button type="button" class="chip" data-p="2">SUV vs SUV listrik</button>
+  </div>
   <div class="grid">
     <form class="panel" id="f" autocomplete="off">
-      <fieldset>
-        <legend>Pemakaian</legend>
+      <details open><summary>Pemakaian <span class="val" id="vPem"></span></summary>
         <label for="km">Jarak tempuh per bulan</label>
         <div class="row"><input type="range" id="kmR" min="200" max="5000" step="50" aria-label="Geser jarak per bulan"><input type="number" id="km" min="0" step="50"><span class="unit">km/bulan</span></div>
-        <div class="chips" data-for="km"><button type="button" class="chip" data-v="600">Santai 20 km/hari</button><button type="button" class="chip" data-v="1500">Komuter 50 km/hari</button><button type="button" class="chip" data-v="3000">Ojol/sales 100 km/hari</button></div>
-      </fieldset>
-      <fieldset>
-        <legend><span class="dot" style="background:var(--gas)"></span>Mobil bensin</legend>
+        <div class="chips" data-for="km"><button type="button" class="chip" data-v="600">20 km/hari</button><button type="button" class="chip" data-v="1500">50 km/hari</button><button type="button" class="chip" data-v="3000">100 km/hari</button></div>
+        <label for="yrs">Lama pemakaian</label>
+        <div class="row"><input type="range" id="yrsR" min="1" max="10" step="1" aria-label="Geser lama pemakaian"><input type="number" id="yrs" min="1" max="15"><span class="unit">tahun</span></div>
+      </details>
+      <details open><summary><span class="dot" style="background:var(--gas)"></span>Mobil bensin <span class="val" id="vGas"></span></summary>
         <label for="kml">Konsumsi BBM</label>
         <div class="row"><input type="number" id="kml" min="1" step="0.5"><span class="unit">km/liter</span></div>
-        <div class="chips" data-for="kml"><button type="button" class="chip" data-v="18">LCGC 18</button><button type="button" class="chip" data-v="12">MPV 1.5L 12</button><button type="button" class="chip" data-v="9">SUV 9</button></div>
+        <div class="chips" data-for="kml"><button type="button" class="chip" data-v="18">LCGC 18</button><button type="button" class="chip" data-v="12">MPV 12</button><button type="button" class="chip" data-v="9">SUV 9</button></div>
         <label for="bbm">Jenis BBM</label>
         <select id="bbm"><option value="10000">Pertalite — Rp10.000/L</option><option value="15950">Pertamax — Rp15.950/L (Jawa-Bali)</option><option value="19600">Pertamax Turbo — Rp19.600/L</option><option value="custom">Harga lain…</option></select>
-        <div class="row" style="margin-top:8px"><span class="unit">Rp</span><input type="number" id="pbbm" min="0" step="50" aria-label="Harga BBM per liter"><span class="unit">/liter</span></div>
-      </fieldset>
-      <fieldset>
-        <legend><span class="dot" style="background:var(--ev)"></span>Mobil listrik</legend>
+        <div class="row" style="margin-top:8px"><span class="unit">Rp</span><input type="text" inputmode="numeric" id="pbbm" data-money aria-label="Harga BBM per liter"><span class="unit">/liter</span></div>
+      </details>
+      <details open><summary><span class="dot" style="background:var(--ev)"></span>Mobil listrik <span class="val" id="vEv"></span></summary>
         <label for="kmk">Efisiensi</label>
         <div class="row"><input type="number" id="kmk" min="1" step="0.5"><span class="unit">km/kWh</span></div>
-        <div class="chips" data-for="kmk"><button type="button" class="chip" data-v="9">City car kecil 9</button><button type="button" class="chip" data-v="7">Sedan/SUV kompak 7</button><button type="button" class="chip" data-v="5.5">SUV besar 5,5</button></div>
+        <div class="chips" data-for="kmk"><button type="button" class="chip" data-v="9">City car 9</button><button type="button" class="chip" data-v="7">Kompak 7</button><button type="button" class="chip" data-v="5.5">SUV besar 5,5</button></div>
         <label for="rumah">Tarif listrik di rumah</label>
         <select id="rumah"><option value="1352">900 VA non-subsidi — Rp1.352/kWh</option><option value="1444.70">1.300–2.200 VA — Rp1.444,70/kWh</option><option value="1699.53">3.500 VA ke atas — Rp1.699,53/kWh</option></select>
-        <label for="homeR">Porsi isi daya di rumah: <span id="homeV"></span></label>
-        <div class="row"><input type="range" id="homeR" min="0" max="100" step="5" aria-label="Porsi isi daya di rumah, sisanya di SPKLU"><span class="unit">sisanya di SPKLU</span></div>
+        <label for="homeR">Isi daya di rumah: <span id="homeV"></span> <span class="mut small">(sisanya di SPKLU)</span></label>
+        <input type="range" id="homeR" min="0" max="100" step="5" style="width:100%" aria-label="Porsi isi daya di rumah">
         <label for="spklu">Jenis SPKLU</label>
-        <select id="spklu"><option value="25000">Fast charging (biaya layanan maks Rp25.000/sesi)</option><option value="57000">Ultra fast (biaya layanan maks Rp57.000/sesi)</option><option value="0">Tanpa biaya layanan</option></select>
+        <select id="spklu"><option value="25000">Fast charging (layanan maks Rp25.000/sesi)</option><option value="57000">Ultra fast (layanan maks Rp57.000/sesi)</option><option value="0">Tanpa biaya layanan</option></select>
         <label for="loss">Rugi-rugi pengisian</label>
-        <div class="row"><input type="number" id="loss" min="0" max="30" step="1"><span class="unit">% energi hilang saat mengisi</span></div>
-      </fieldset>
-      <button type="button" class="reset" id="reset">Kembalikan ke contoh awal</button>
+        <div class="row"><input type="number" id="loss" min="0" max="30" step="1"><span class="unit">% energi hilang</span></div>
+      </details>
+      <details open><summary>Harga beli &amp; biaya tahunan <span class="val" id="vOwn"></span></summary>
+        <div class="pair" style="margin-top:4px"><span class="small" style="font-weight:800;color:var(--gas)">Bensin</span><span class="small" style="font-weight:800;color:var(--ev)">Listrik</span></div>
+        <label>Harga beli (Rp)</label>
+        <div class="pair"><input type="text" inputmode="numeric" id="priceG" data-money aria-label="Harga beli mobil bensin"><input type="text" inputmode="numeric" id="priceE" data-money aria-label="Harga beli mobil listrik"></div>
+        <label>Servis &amp; perawatan per tahun (Rp)</label>
+        <div class="pair"><input type="text" inputmode="numeric" id="maintG" data-money aria-label="Perawatan mobil bensin per tahun"><input type="text" inputmode="numeric" id="maintE" data-money aria-label="Perawatan mobil listrik per tahun"></div>
+        <label>Pajak tahunan PKB + SWDKLLJ (Rp)</label>
+        <div class="pair"><input type="text" inputmode="numeric" id="taxG" data-money aria-label="Pajak tahunan mobil bensin"><input type="text" inputmode="numeric" id="taxE" data-money aria-label="Pajak tahunan mobil listrik"></div>
+        <p class="small mut" style="margin:8px 0 0">Angka awal adalah contoh. Isi dengan harga OTR, jadwal servis, dan STNK mobil yang Anda bandingkan.</p>
+      </details>
+      <div class="row" style="margin-top:14px"><button type="button" class="btn" id="reset">Kembalikan ke contoh awal</button><button type="button" class="btn" id="copy">Salin ringkasan</button><span class="toast" id="toast" aria-live="polite"></span></div>
     </form>
+
     <div class="res" aria-live="polite">
-      <h2 style="margin-bottom:4px">Biaya energi per bulan</h2>
-      <p class="mut small" style="margin:0 0 12px" id="sub"></p>
+      <h2 style="margin-bottom:2px">Biaya energi per bulan</h2>
+      <p class="mut small" style="margin:0 0 8px" id="sub"></p>
       <div class="bill" id="bills"></div>
-      <div class="save" id="save"></div>
-      <h2 id="cumT" style="margin-top:34px;margin-bottom:4px">Selisihnya menumpuk tiap tahun</h2>
-      <p class="mut small" style="margin:0 0 8px">Total biaya energi kumulatif 5 tahun, dengan harga saat ini.</p>
-      <div class="fig" id="figW"><svg id="cum" role="img" aria-label="Grafik biaya kumulatif 5 tahun"></svg></div>
+      <div class="kpis" id="kpis"></div>
+      <h2 id="tcoT" style="margin:30px 0 4px">Total biaya kepemilikan</h2>
+      <div class="legend"><span><i style="background:var(--gas)"></i>Bensin</span><span><i style="background:var(--ev)"></i>Listrik</span><span>harga beli + energi + servis + pajak, kumulatif</span></div>
+      <div class="fig"><svg id="tco" role="img" aria-label="Grafik total biaya kepemilikan per tahun"></svg></div>
     </div>
   </div>
 </div></section>
 
 <section class="band gap"><div class="wrap two">
   <div>
+    <h2 id="tblT">Rincian per tahun</h2>
+    <div class="scroll"><table id="tbl"><thead><tr><th>Tahun</th><th class="n">Bensin (kumulatif)</th><th class="n">Listrik (kumulatif)</th><th class="n">Selisih</th></tr></thead><tbody></tbody></table></div>
+    <p class="mut small">Selisih positif berarti mobil listrik lebih murah secara total. Nilai jual kembali, asuransi, dan cicilan tidak dihitung.</p>
+  </div>
+  <div>
     <h2>Cara menghitungnya</h2>
     <div class="sum" id="sum"></div>
   </div>
+</div></section>
+
+<section class="band gap"><div class="wrap two">
   <div>
     <h2>Harga yang dipakai (Desember 2026)</h2>
     <div class="scroll"><table><thead><tr><th>Item</th><th class="n">Harga</th></tr></thead><tbody>
@@ -138,122 +173,169 @@ ul.src{padding-left:18px;margin:8px 0 0}
       <tr><td>SPKLU, energi</td><td class="n">Rp2.466,78/kWh</td></tr>
       <tr><td>SPKLU, biaya layanan fast / ultra fast</td><td class="n">Rp25.000 / Rp57.000 per sesi</td></tr>
     </tbody></table></div>
-    <p class="mut small">Harga Pertamax berbeda per provinsi (Rp14.950–Rp16.650). Tarif rumah belum termasuk pajak daerah (PBJT); tarif SPKLU dan biaya layanan belum termasuk PPN 11% (sudah ditambahkan di hitungan). SPKLU dihitung 30 kWh per sesi. Hanya biaya energi; harga mobil, servis, pajak, dan asuransi tidak termasuk.</p>
-    <ul class="src small mut">
-      <li><a href="https://investortrust.id/business/124186/harga-bbm-pertamina-desember-2026-tidak-berubah-ini-daftarnya">Harga BBM Pertamina Desember 2026 (Investortrust)</a></li>
-      <li><a href="https://mediaindonesia.com/ekonomi/952427/daftar-lengkap-tarif-listrik-pln-yang-berlaku-hingga-desember-2026">Tarif listrik PLN Okt–Des 2026 (Media Indonesia)</a></li>
-      <li><a href="https://navigasi.co.id/detail/1452319/update-tarif-listrik-spklu-pln-2026-per-kwh-biaya-fast-charging-terbaru">Tarif SPKLU 2026 (Navigasi)</a></li>
-    </ul>
   </div>
-</div></section>
-
-<section class="band gap"><div class="wrap">
   <div>
-    <h2>Contoh kombinasi umum, 1.500 km per bulan</h2>
-    <div class="scroll"><table id="scen"><thead><tr><th>Mobil bensin</th><th class="n">Rp/bulan</th><th>Mobil listrik</th><th class="n">Rp/bulan</th><th class="n">Hemat/tahun</th></tr></thead><tbody></tbody></table></div>
-    <p class="mut small">Listrik dihitung 80% isi di rumah (1.300–2.200 VA), 20% di SPKLU fast charging, rugi pengisian 10%.</p>
+    <h2>Catatan</h2>
+    <p class="small">Harga Pertamax berbeda per provinsi (Rp14.950–Rp16.650). Tarif rumah belum termasuk pajak daerah (PBJT). Tarif dan biaya layanan SPKLU belum termasuk PPN 11%; di sini sudah ditambahkan, dengan anggapan 30 kWh per sesi.</p>
+    <p class="small">Pajak mobil listrik kini diatur tiap daerah (Permendagri 11/2026). Jakarta masih membebaskan PKB dan BBNKB mobil listrik, sehingga contoh hanya memakai SWDKLLJ. Di daerah lain, sesuaikan isian pajak.</p>
+    <p class="small">Biaya servis tahunan sangat bergantung pada merek: media otomotif menyebut kisaran Rp2–5 juta untuk mobil bensin dan Rp1–3 juta untuk mobil listrik.</p>
+    <p class="small">Emisi CO₂: bensin 2,3 kg per liter dibakar; listrik ±0,8 kg per kWh dari pembangkit PLN (perkiraan, jaringan masih banyak batu bara).</p>
+    <ul class="src small mut">
+      <li><a href="https://investortrust.id/business/124186/harga-bbm-pertamina-desember-2026-tidak-berubah-ini-daftarnya">Harga BBM Pertamina Desember 2026</a></li>
+      <li><a href="https://mediaindonesia.com/ekonomi/952427/daftar-lengkap-tarif-listrik-pln-yang-berlaku-hingga-desember-2026">Tarif listrik PLN Okt–Des 2026</a></li>
+      <li><a href="https://navigasi.co.id/detail/1452319/update-tarif-listrik-spklu-pln-2026-per-kwh-biaya-fast-charging-terbaru">Tarif SPKLU 2026</a></li>
+      <li><a href="https://www.cnbcindonesia.com/news/20260505101242-4-732279/tok-mobil-listrik-di-jakarta-tetap-bebas-pajak-dan-ganjil-genap/amp">Jakarta tetap bebaskan pajak mobil listrik</a></li>
+      <li><a href="https://www.carmudi.co.id/journal/mau-pindah-ke-ev-simak-biaya-servis-mobil-listrik-sebelum-beli/">Biaya servis mobil listrik vs bensin</a></li>
+    </ul>
   </div>
 </div></section>
 
 <script>
 {
 const $ = id => document.getElementById(id);
-const DEF = {km:1500, kml:12, bbm:'10000', pbbm:10000, kmk:7, rumah:'1444.70', home:80, spklu:'25000', loss:10};
-const SPKLU_KWH = 2466.78, PPN = 1.11, SESI = 30;
+const DEF = {km:1500, yrs:5, kml:12, pbbm:10000, kmk:7, rumah:'1444.70', home:80, spklu:'25000', loss:10,
+  priceG:280e6, priceE:330e6, maintG:4e6, maintE:1.5e6, taxG:4.5e6, taxE:150000};
+const PRESETS = [
+  {kml:18, pbbm:10000, kmk:9, priceG:170e6, priceE:200e6, maintG:2.5e6, maintE:1e6, taxG:2.6e6, taxE:150000},
+  {kml:12, pbbm:10000, kmk:7, priceG:280e6, priceE:330e6, maintG:4e6, maintE:1.5e6, taxG:4.5e6, taxE:150000},
+  {kml:9, pbbm:15950, kmk:5.5, priceG:550e6, priceE:650e6, maintG:6e6, maintE:2.5e6, taxG:9e6, taxE:150000}];
+const SPKLU_KWH = 2466.78, PPN = 1.11, SESI = 30, CO2G = 2.3, CO2E = 0.8;
+const MONEY = ['pbbm', 'priceG', 'priceE', 'maintG', 'maintE', 'taxG', 'taxE'];
 let S;
-try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('bvl') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
-const rp = v => 'Rp' + Math.round(v).toLocaleString('id-ID');
-const rpS = v => v >= 1e6 ? 'Rp' + (v / 1e6).toLocaleString('id-ID', {maximumFractionDigits: v >= 1e7 ? 1 : 2}) + ' jt' : rp(v);
+try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('bvl2') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
+const rp = v => (v < 0 ? '−' : '') + 'Rp' + Math.round(Math.abs(v)).toLocaleString('id-ID');
+const rpS = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; return a >= 1e9 ? s + 'Rp' + (a / 1e9).toLocaleString('id-ID', {maximumFractionDigits: 2}) + ' M' : a >= 1e6 ? s + 'Rp' + (a / 1e6).toLocaleString('id-ID', {maximumFractionDigits: a >= 1e8 ? 0 : 1}) + ' jt' : a >= 1e3 ? s + 'Rp' + Math.round(a / 1e3).toLocaleString('id-ID') + ' rb' : rp(v); };
 const num = (v, d = 1) => Number(v).toLocaleString('id-ID', {maximumFractionDigits: d});
+const parseMoney = s => Number(String(s).replace(/[^\d]/g, '')) || 0;
 
 function calc(s) {
   const gasL = s.km / s.kml, gas = gasL * s.pbbm;
-  const kwhMeter = s.km / s.kmk / (1 - s.loss / 100);
-  const hk = kwhMeter * s.home / 100, sk = kwhMeter - hk;
+  const kwh = s.km / s.kmk / (1 - s.loss / 100), hk = kwh * s.home / 100, sk = kwh - hk;
   const spkluRate = (SPKLU_KWH + Number(s.spklu) / SESI) * PPN;
   const evHome = hk * Number(s.rumah), evSpklu = sk * spkluRate, ev = evHome + evSpklu;
-  return {gasL, gas, kwhMeter, hk, sk, spkluRate, evHome, evSpklu, ev, gasKm: gas / s.km, evKm: ev / s.km};
+  const yearG = gas * 12 + s.maintG + s.taxG, yearE = ev * 12 + s.maintE + s.taxE;
+  const saveY = yearG - yearE, extra = s.priceE - s.priceG;
+  const be = extra <= 0 ? 0 : saveY > 0 ? extra / saveY : Infinity;
+  return {gasL, gas, kwh, hk, sk, spkluRate, evHome, evSpklu, ev, yearG, yearE, saveY, extra, be,
+    co2G: gasL * CO2G, co2E: kwh * CO2E};
 }
+const beText = be => { if (be === 0) return 'langsung lebih murah'; if (!isFinite(be)) return 'tidak balik modal'; const mo = Math.ceil(be * 12 - 1e-9); return mo < 12 ? `${mo} bulan` : `${Math.floor(mo / 12)} th${mo % 12 ? ' ' + (mo % 12) + ' bln' : ''}`; };
 
 function sync() {
-  $('km').value = S.km; $('kmR').value = Math.min(5000, S.km); $('kml').value = S.kml; $('pbbm').value = S.pbbm;
-  $('bbm').value = ['10000','15950','19600'].includes(String(S.pbbm)) ? String(S.pbbm) : 'custom';
-  $('kmk').value = S.kmk; $('rumah').value = S.rumah; $('homeR').value = S.home; $('homeV').textContent = S.home + '%';
+  $('km').value = S.km; $('kmR').value = Math.min(5000, S.km); $('yrs').value = S.yrs; $('yrsR').value = Math.min(10, S.yrs);
+  $('kml').value = S.kml; $('kmk').value = S.kmk; $('rumah').value = S.rumah; $('homeR').value = S.home; $('homeV').textContent = S.home + '%';
   $('spklu').value = S.spklu; $('loss').value = S.loss;
+  $('bbm').value = ['10000', '15950', '19600'].includes(String(S.pbbm)) ? String(S.pbbm) : 'custom';
+  MONEY.forEach(k => { if (document.activeElement !== $(k)) $(k).value = S[k].toLocaleString('id-ID'); });
   document.querySelectorAll('.chips').forEach(c => c.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.v) === Number(S[c.dataset.for]))));
+  document.querySelectorAll('[data-p]').forEach(b => { const p = PRESETS[b.dataset.p]; b.setAttribute('aria-pressed', Object.keys(p).every(k => Number(S[k]) === p[k])); });
 }
 
 function render() {
-  const r = calc(S), ok = S.km > 0 && S.kml > 0 && S.kmk > 0;
-  if (!ok) { $('lede').textContent = 'Isi jarak, konsumsi BBM, dan efisiensi dengan angka lebih dari nol.'; return; }
-  const ratio = r.gas / r.ev, saveM = r.gas - r.ev;
-  const frac = ratio >= 3.5 ? 'seperempat' : ratio >= 2.5 ? 'sepertiga' : ratio >= 1.7 ? 'separuh' : null;
-  $('title').textContent = saveM > 0 ? (frac ? `Mobil listrik: biaya energinya sekitar ${frac} mobil bensin` : `Mobil listrik ${num(ratio)}× lebih murah per km`) : 'Dengan pengaturan ini, mobil bensin lebih murah';
-  $('lede').innerHTML = `Untuk <b>${num(S.km, 0)} km per bulan</b>, bensin menghabiskan ${rp(r.gas)} dan listrik ${rp(r.ev)}. ${saveM > 0 ? `Selisihnya <b>${rp(saveM * 12)} per tahun</b>.` : ''}`;
-  $('sub').textContent = `Bensin ${rp(r.gasKm)}/km · listrik ${rp(r.evKm)}/km`;
+  if (!(S.km > 0 && S.kml > 0 && S.kmk > 0 && S.yrs > 0)) { $('lede').textContent = 'Isi jarak, konsumsi, efisiensi, dan lama pemakaian dengan angka lebih dari nol.'; return; }
+  const r = calc(S), ratio = r.gas / r.ev, totalSave = r.saveY * S.yrs - r.extra;
+  $('title').textContent = totalSave > 0
+    ? `Dalam ${S.yrs} tahun, mobil listrik lebih hemat ${rpS(totalSave)}`
+    : `Dalam ${S.yrs} tahun, mobil bensin masih lebih murah ${rpS(-totalSave)}`;
+  $('lede').innerHTML = `Energi ${num(ratio)}× lebih murah per km (${rp(r.gas / S.km)} vs ${rp(r.ev / S.km)}). ` +
+    (r.extra > 0 ? `Selisih harga beli ${rpS(r.extra)} kembali lewat penghematan dalam <b>${beText(r.be)}</b>.` : `Harga belinya tidak lebih mahal, jadi <b>langsung untung</b>.`);
+  $('vPem').textContent = `${num(S.km, 0)} km · ${S.yrs} th`;
+  $('vGas').textContent = `${num(S.kml)} km/L · ${rp(S.pbbm)}`;
+  $('vEv').textContent = `${num(S.kmk)} km/kWh · rumah ${S.home}%`;
+  $('vOwn').textContent = `selisih ${rpS(r.extra)}`;
+  $('sub').textContent = `${num(S.km, 0)} km · bensin ${rp(r.gas / S.km)}/km · listrik ${rp(r.ev / S.km)}/km`;
   const max = Math.max(r.gas, r.ev);
-  const bar = (v, col) => { const w = v / max * 100; return `<div class="bar${w < 38 ? ' out' : ''}" style="width:${w}%;background:${w < 38 ? 'transparent' : col};${w < 38 ? `box-shadow:inset ${Math.max(6, w * 6)}px 0 0 ${col};padding-left:${Math.max(6, w * 6) + 12}px` : ''}">${rp(v)}</div>`; };
-  $('bills').innerHTML = `<div class="nm">Bensin<small>${num(r.gasL)} liter</small></div>${bar(r.gas, 'var(--gas)')}<div class="nm">Listrik<small>${num(r.kwhMeter, 0)} kWh</small></div>${bar(r.ev, 'var(--ev)')}`;
-  $('save').innerHTML = `<div class="big"><b>${rpS(Math.max(0, saveM) * 12)}</b><span>hemat per tahun</span></div><div><b>${rp(Math.max(0, saveM))}</b><span>hemat per bulan</span></div><div><b>${num(ratio)}×</b><span>lebih murah per km</span></div>`;
-  $('cumT').textContent = saveM > 0 ? `Dalam 5 tahun selisihnya ${rpS(saveM * 60)}` : 'Selisih 5 tahun';
+  const bar = (v, col) => { const w = v / max * 100; return w < 40 ? `<div class="bar out" style="width:100%"><span style="display:inline-block;height:54px;width:${w}%;min-width:6px;background:${col};border-radius:10px;margin-right:12px"></span>${rp(v)}</div>` : `<div class="bar" style="width:${w}%;background:${col}">${rp(v)}</div>`; };
+  $('bills').innerHTML = `<div class="nm">Bensin<small>${num(r.gasL)} liter</small></div>${bar(r.gas, 'var(--gas)')}<div class="nm">Listrik<small>${num(r.kwh, 0)} kWh</small></div>${bar(r.ev, 'var(--ev)')}`;
+  $('kpis').innerHTML = [
+    ['big', rpS(Math.max(0, r.gas - r.ev) * 12), 'hemat energi per tahun'],
+    ['', rpS(r.saveY), 'hemat total per tahun*'],
+    ['', beText(r.be), 'titik impas'],
+    ['', `−${num(Math.max(0, r.co2G - r.co2E), 0)} kg`, `CO₂ per bulan (${num(r.co2G, 0)} vs ${num(r.co2E, 0)} kg)`]
+  ].map(([c, b, s]) => `<div class="${c}"><b>${b}</b><span>${s}</span></div>`).join('') +
+    `<p class="small mut" style="grid-column:1/-1;margin:0">*energi + servis + pajak. Hemat energi per bulan ${rp(Math.max(0, r.gas - r.ev))}.</p>`;
+  $('tcoT').textContent = r.extra > 0 && isFinite(r.be) ? `Garis bertemu di ${beText(r.be)}` : 'Total biaya kepemilikan';
+  // table
+  const rows = [];
+  let crossed = false;
+  for (let y = 0; y <= S.yrs; y++) {
+    const g = S.priceG + r.yearG * y, e = S.priceE + r.yearE * y, d = g - e, mark = !crossed && d >= 0 && y > 0 && r.extra > 0;
+    if (mark) crossed = true;
+    rows.push(`<tr${mark ? ' class="cross"' : ''}><td>${y === 0 ? 'Beli' : 'Tahun ' + y}</td><td class="n">${rp(g)}</td><td class="n">${rp(e)}</td><td class="n"><b>${d >= 0 ? '+' : ''}${rpS(d)}</b></td></tr>`);
+  }
+  $('tbl').tBodies[0].innerHTML = rows.join('');
+  $('tblT').textContent = `Rincian ${S.yrs} tahun`;
   $('sum').innerHTML = `
-    <p><b style="color:var(--gas)">Bensin:</b> ${num(S.km, 0)} km ÷ ${num(S.kml)} km/L = <code>${num(r.gasL)} L</code> × ${rp(S.pbbm)} = <code>${rp(r.gas)}</code></p>
-    <p><b style="color:var(--ev)">Listrik:</b> ${num(S.km, 0)} km ÷ ${num(S.kmk)} km/kWh ÷ ${num(1 - S.loss / 100, 2)} (rugi ${S.loss}%) = <code>${num(r.kwhMeter)} kWh</code></p>
-    <p>Rumah ${S.home}%: ${num(r.hk)} kWh × ${rp(Number(S.rumah))} = <code>${rp(r.evHome)}</code><br>
-    SPKLU ${100 - S.home}%: ${num(r.sk)} kWh × ${rp(r.spkluRate)}<span class="mut">*</span> = <code>${rp(r.evSpklu)}</code></p>
-    <p>Total listrik <code>${rp(r.ev)}</code></p>
-    <p class="mut small">*(Rp2.466,78 + ${rp(Number(S.spklu))} ÷ ${SESI} kWh per sesi) × PPN 11%</p>`;
-  drawCum(r);
-  try { localStorage.setItem('bvl', JSON.stringify(S)); } catch (e) {}
+    <p><b style="color:var(--gas)">Bensin per bulan:</b> ${num(S.km, 0)} km ÷ ${num(S.kml)} km/L = <code>${num(r.gasL)} L</code> × ${rp(S.pbbm)} = <code>${rp(r.gas)}</code></p>
+    <p><b style="color:var(--ev)">Listrik per bulan:</b> ${num(S.km, 0)} km ÷ ${num(S.kmk)} km/kWh ÷ ${num(1 - S.loss / 100, 2)} = <code>${num(r.kwh)} kWh</code><br>
+    rumah ${num(r.hk)} kWh × ${rp(Number(S.rumah))} = <code>${rp(r.evHome)}</code><br>
+    SPKLU ${num(r.sk)} kWh × ${rp(r.spkluRate)}<span class="mut">**</span> = <code>${rp(r.evSpklu)}</code> → total <code>${rp(r.ev)}</code></p>
+    <p><b>Per tahun:</b> bensin ${rp(r.gas)} × 12 + servis ${rpS(S.maintG)} + pajak ${rpS(S.taxG)} = <code>${rp(r.yearG)}</code><br>
+    listrik ${rp(r.ev)} × 12 + servis ${rpS(S.maintE)} + pajak ${rpS(S.taxE)} = <code>${rp(r.yearE)}</code></p>
+    <p><b>Titik impas:</b> selisih harga ${rpS(r.extra)} ÷ hemat ${rpS(r.saveY)}/tahun = <code>${beText(r.be)}</code></p>
+    <p class="mut small">**(Rp2.466,78 + ${rp(Number(S.spklu))} ÷ ${SESI} kWh per sesi) × PPN 11%</p>`;
+  drawTco(r);
+  try { localStorage.setItem('bvl2', JSON.stringify(S)); } catch (e) {}
 }
 
-const svg = $('cum');
+const svg = $('tco');
 let last = null;
-function drawCum(r) {
+function drawTco(r) {
   last = r || last; if (!last) return;
-  const W = svg.clientWidth, H = svg.clientHeight, m = {l: 14, r: W < 520 ? 92 : 120, t: 18, b: 34};
-  const yrs = 5, maxV = Math.max(last.gas, last.ev) * 12 * yrs;
-  const step = [1e6, 2e6, 5e6, 1e7, 2e7, 5e7, 1e8, 2e8].find(s => maxV / s <= 5) || 5e8;
-  const top = Math.ceil(maxV / step) * step;
-  const x = t => m.l + t / yrs * (W - m.l - m.r), y = v => H - m.b - v / top * (H - m.t - m.b);
-  let g = '';
-  for (let v = 0; v <= top + 1; v += step) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${W - m.r + 8}" y="${y(v) + 5}" fill="var(--mut)">${v === 0 ? '0' : rpS(v)}</text>`;
-  for (let t = 0; t <= yrs; t++) if (W >= 520 || t % 1 === 0) g += `<text x="${x(t)}" y="${H - 10}" text-anchor="${t === 0 ? 'start' : t === yrs ? 'end' : 'middle'}" fill="var(--mut)">${t === 0 ? (W < 520 ? '0' : 'Sekarang') : 'Th ' + t}</text>`;
-  const gasEnd = last.gas * 60, evEnd = last.ev * 60;
-  g += `<path d="M${x(0)},${y(0)} L${x(yrs)},${y(gasEnd)} L${x(yrs)},${y(evEnd)} Z" fill="var(--hi)" opacity=".45"/>`;
-  g += `<line x1="${x(0)}" y1="${y(0)}" x2="${x(yrs)}" y2="${y(gasEnd)}" stroke="var(--gas)" stroke-width="5" stroke-linecap="round"/>`;
-  g += `<line x1="${x(0)}" y1="${y(0)}" x2="${x(yrs)}" y2="${y(evEnd)}" stroke="var(--ev)" stroke-width="5" stroke-linecap="round"/>`;
-  const lx = x(yrs) - 8, gy = y(gasEnd), ey = y(evEnd), tooClose = Math.abs(gy - ey) < 44;
-  g += `<text x="${lx}" y="${gy - 12}" text-anchor="end" font-weight="800" fill="var(--gas)">Bensin ${rpS(gasEnd)}</text>`;
-  g += `<text x="${lx}" y="${tooClose ? ey + 24 : ey - 12}" text-anchor="end" font-weight="800" fill="var(--ev)">Listrik ${rpS(evEnd)}</text>`;
-  svg.innerHTML = g;
+  const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
+  const n = S.yrs, m = {l: 12, r: W < 520 ? 70 : 84, t: 30, b: 32};
+  const g = y => S.priceG + last.yearG * y, e = y => S.priceE + last.yearE * y;
+  const lo = Math.min(S.priceG, S.priceE) * 0.85, hiV = Math.max(g(n), e(n));
+  const span = hiV - lo, step = [1e6, 2e6, 5e6, 1e7, 2e7, 5e7, 1e8, 2e8, 5e8].find(s => span / s <= 5) || 1e9;
+  const y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hiV / step) * step;
+  const X = t => m.l + t / n * (W - m.l - m.r), Y = v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+  let s = '';
+  for (let v = y0; v <= y1 + 1; v += step) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${W - m.r + 8}" y="${Y(v) + 5}" fill="var(--mut)">${rpS(v).replace('Rp', '')}</text>`;
+  const every = W < 520 && n > 6 ? 2 : 1;
+  for (let t = 0; t <= n; t += every) s += `<text x="${X(t)}" y="${H - 8}" text-anchor="${t === 0 ? 'start' : t === n ? 'end' : 'middle'}" fill="var(--mut)">${t === 0 ? 'Beli' : (W < 520 ? '' : 'Th ') + t}</text>`;
+  if (last.extra > 0 && isFinite(last.be) && last.be <= n) {
+    const bx = X(last.be), by = Y(g(last.be));
+    s += `<line x1="${bx}" x2="${bx}" y1="${m.t}" y2="${H - m.b}" stroke="var(--ink)" stroke-dasharray="4 5"/>`;
+    s += `<circle cx="${bx}" cy="${by}" r="9" fill="var(--hi)" stroke="var(--ink)" stroke-width="2"/>`;
+    const right = bx < W / 2;
+    s += `<text x="${bx + (right ? 12 : -12)}" y="${m.t + 4}" text-anchor="${right ? 'start' : 'end'}" font-weight="800">Impas: ${beText(last.be)}</text>`;
+  }
+  s += `<polyline points="${[0, n].map(t => X(t) + ',' + Y(g(t))).join(' ')}" fill="none" stroke="var(--gas)" stroke-width="5" stroke-linecap="round"/>`;
+  s += `<polyline points="${[0, n].map(t => X(t) + ',' + Y(e(t))).join(' ')}" fill="none" stroke="var(--ev)" stroke-width="5" stroke-linecap="round"/>`;
+  const gy = Y(g(n)), ey = Y(e(n)), apart = Math.abs(gy - ey) < 40;
+  s += `<text x="${X(n) - 6}" y="${gy + (gy <= ey ? -12 : 24)}" text-anchor="end" font-weight="800" fill="var(--gas)">${rpS(g(n))}</text>`;
+  s += `<text x="${X(n) - 6}" y="${ey + (ey < gy || apart && ey <= gy ? -12 : 24)}" text-anchor="end" font-weight="800" fill="var(--ev)">${rpS(e(n))}</text>`;
+  svg.innerHTML = s;
 }
-const ro = new ResizeObserver(() => drawCum()); ro.observe(svg);
-
-function scenarios() {
-  const gasO = [['LCGC, Pertalite', 18, 10000], ['MPV 1.5L, Pertalite', 12, 10000], ['MPV 1.5L, Pertamax', 12, 15950], ['SUV, Pertamax', 9, 15950]];
-  const evO = [['City car kecil', 9], ['Sedan/SUV kompak', 7], ['Sedan/SUV kompak', 7], ['SUV besar', 5.5]];
-  $('scen').tBodies[0].innerHTML = gasO.map((g, i) => {
-    const s = Object.assign({}, DEF, {km: 1500, kml: g[1], pbbm: g[2], kmk: evO[i][1]}), r = calc(s);
-    return `<tr><td>${g[0]} (${num(g[1])} km/L)</td><td class="n">${rp(r.gas)}</td><td>${evO[i][0]} (${num(evO[i][1])} km/kWh)</td><td class="n">${rp(r.ev)}</td><td class="n"><b>${rpS((r.gas - r.ev) * 12)}</b></td></tr>`;
-  }).join('');
-}
+const ro = new ResizeObserver(() => drawTco()); ro.observe(svg);
 
 const set = (k, v) => { S[k] = v; sync(); render(); };
-$('km').addEventListener('input', e => set('km', Math.max(0, Number(e.target.value) || 0)));
-$('kmR').addEventListener('input', e => set('km', Number(e.target.value)));
-$('kml').addEventListener('input', e => set('kml', Number(e.target.value) || 0));
-$('kmk').addEventListener('input', e => set('kmk', Number(e.target.value) || 0));
-$('pbbm').addEventListener('input', e => set('pbbm', Number(e.target.value) || 0));
+const numIn = (id, k, lo = 0, hi = Infinity) => $(id).addEventListener('input', e => set(k, Math.min(hi, Math.max(lo, Number(e.target.value) || 0))));
+numIn('km', 'km'); numIn('kmR', 'km'); numIn('kml', 'kml'); numIn('kmk', 'kmk'); numIn('loss', 'loss', 0, 30);
+numIn('yrs', 'yrs', 0, 15); numIn('yrsR', 'yrs'); numIn('homeR', 'home', 0, 100);
+MONEY.forEach(k => {
+  $(k).addEventListener('input', e => set(k, parseMoney(e.target.value)));
+  $(k).addEventListener('blur', e => { e.target.value = S[k].toLocaleString('id-ID'); });
+});
 $('bbm').addEventListener('change', e => { if (e.target.value !== 'custom') set('pbbm', Number(e.target.value)); else $('pbbm').focus(); });
 $('rumah').addEventListener('change', e => set('rumah', e.target.value));
-$('homeR').addEventListener('input', e => set('home', Number(e.target.value)));
 $('spklu').addEventListener('change', e => set('spklu', e.target.value));
-$('loss').addEventListener('input', e => set('loss', Math.min(30, Math.max(0, Number(e.target.value) || 0))));
 document.querySelectorAll('.chips').forEach(c => c.addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) set(c.dataset.for, Number(b.dataset.v)); }));
+document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { Object.assign(S, PRESETS[b.dataset.p]); sync(); render(); }));
 $('reset').addEventListener('click', () => { S = Object.assign({}, DEF); sync(); render(); });
+$('copy').addEventListener('click', async () => {
+  const r = calc(S);
+  const txt = `Bensin vs Listrik (${num(S.km, 0)} km/bulan, ${S.yrs} tahun)\n` +
+    `Energi/bulan: bensin ${rp(r.gas)} vs listrik ${rp(r.ev)}\n` +
+    `Per km: ${rp(r.gas / S.km)} vs ${rp(r.ev / S.km)}\n` +
+    `Biaya/tahun (energi+servis+pajak): ${rp(r.yearG)} vs ${rp(r.yearE)}\n` +
+    `Titik impas selisih harga ${rpS(r.extra)}: ${beText(r.be)}\n` +
+    `Total ${S.yrs} tahun termasuk harga beli: ${rp(S.priceG + r.yearG * S.yrs)} vs ${rp(S.priceE + r.yearE * S.yrs)}`;
+  try { await navigator.clipboard.writeText(txt); $('toast').textContent = 'Tersalin'; } catch (e) { $('toast').textContent = 'Gagal menyalin'; }
+  setTimeout(() => { $('toast').textContent = ''; }, 2000);
+});
 $('f').addEventListener('submit', e => e.preventDefault());
-sync(); render(); scenarios();
+sync(); render();
 }
 </script>
 </body>
